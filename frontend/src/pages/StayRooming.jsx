@@ -3,6 +3,7 @@ import { api } from '../api'
 import { useFeedback } from '../feedbackContext'
 import { CAPACITY, ROOM_TYPES, errorText } from '../format'
 import { translations } from '../translations'
+import { ListsCard } from './Lists'
 
 /* The rooming of one hotel stay, as a plain list: quota, rooms by type,
    who is still without a room, and what needs a look. */
@@ -135,6 +136,8 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
         }), t.placed.replace('{name}', person.name))}
         onNote={setNoteFor}
       />
+
+      <ListsCard stayId={stayId} t={t} waiting={data.unassigned.length} />
 
       {noteFor && (
         <NoteDialog

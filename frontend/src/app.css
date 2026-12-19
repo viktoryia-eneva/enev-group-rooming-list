@@ -296,6 +296,62 @@ input:user-invalid { border-color: var(--red); }
 }
 .toast-close { border: 0; background: none; color: inherit; font-size: 1.25rem; cursor: pointer; padding: 0 0.4rem; }
 
+/* ---- Lists to print ---- */
+
+.list-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.list-kinds > li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: 12px; background: #fff;
+}
+.list-kinds strong { color: var(--navy); }
+.list-actions { display: flex; gap: 0.5rem; }
+
+body.printing { overflow: hidden; }
+.print-view {
+  position: fixed; inset: 0; z-index: 20; overflow: auto;
+  background: #d9d2c5; padding: 0 1rem 2rem;
+}
+.print-toolbar {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; justify-content: space-between; gap: 1rem;
+  margin-inline: -1rem; padding: 0.6rem 1rem; background: var(--navy);
+}
+.print-toolbar .btn.ghost { color: #fff; }
+.print-toolbar .btn.ghost:hover { background: rgb(255 255 255 / 0.12); }
+.print-toolbar .btn.primary { background: var(--gold); border-color: var(--gold); }
+
+/* A sheet of A4 paper on screen */
+.print-sheet {
+  max-inline-size: 210mm; margin: 1.5rem auto 0; padding: 14mm 12mm;
+  background: #fff; color: #1d1b18; box-shadow: 0 10px 30px rgb(40 30 10 / 0.2);
+  font-size: 10.5pt; line-height: 1.35;
+}
+.print-sheet header { display: grid; gap: 0.2rem; margin-bottom: 1rem; }
+.print-brand { color: var(--gold); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 9pt; }
+.print-sheet h1 { font-size: 16pt; color: var(--navy); }
+.print-table { overflow-x: auto; }
+.print-sheet table { inline-size: 100%; border-collapse: collapse; }
+.print-sheet th {
+  text-align: start; padding: 0.35rem 0.5rem; background: var(--navy); color: #fff; font-weight: 600;
+  print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.print-sheet td { padding: 0.3rem 0.5rem; vertical-align: top; }
+.print-sheet tr.first td { border-top: 1px solid #c9bfae; }
+.print-sheet tr.row-staff td { background: var(--gold-soft); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.print-sheet td:first-child { inline-size: 2.5rem; color: var(--muted); }
+.print-totals { margin-top: 0.75rem; }
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  #root, .toast-region, .print-toolbar { display: none !important; }
+  body, body.printing { overflow: visible; background: #fff; }
+  .print-view { position: static; overflow: visible; background: none; padding: 0; }
+  .print-sheet { max-inline-size: none; margin: 0; padding: 0; box-shadow: none; }
+  .print-table { overflow: visible; }
+  .print-sheet thead { display: table-header-group; }
+  .print-sheet tr { break-inside: avoid; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }

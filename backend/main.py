@@ -20,9 +20,10 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
+import exports
 import management_client as management
 from auth import (
     clear_failed_logins,
@@ -108,7 +109,8 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
-    expose_headers=["Retry-After"],
+    # Content-Disposition: the page reads the Excel file's name from it
+    expose_headers=["Retry-After", "Content-Disposition"],
 )
 
 
@@ -365,6 +367,35 @@ def set_quota(stay_id: int, data: QuotaData):
 def get_stay_rooming(stay_id: int):
     """The whole rooming of a stay: quota, rooms with their guests, who is
     still without a room, and who left the trip but still has a bed."""
+    return load_rooming(stay_id)[0]
+
+
+@app.get("/stays/{stay_id}/lists/{kind}")
+def get_list(stay_id: int, kind: str):
+    """One printed list (hotel, checkin or guide) as a table, for the print page."""
+    return build_list(stay_id, kind)
+
+
+@app.get("/stays/{stay_id}/lists/{kind}/excel")
+def get_list_excel(stay_id: int, kind: str):
+    """The same list as an Excel file."""
+    sheet = build_list(stay_id, kind)
+    return Response(
+        exports.to_excel(sheet),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="rooming_{kind}_{stay_id}.xlsx"'},
+    )
+
+
+def build_list(stay_id: int, kind: str) -> dict:
+    if kind not in exports.KINDS:
+        raise HTTPException(status_code=404, detail="Unknown list")
+    rooming, trip = load_rooming(stay_id)
+    phones = {b["id"]: b.get("phone") or "" for b in trip.get("bookings", [])}
+    return exports.build(rooming, phones, kind)
+
+
+def load_rooming(stay_id: int) -> tuple[dict, dict]:
     with get_connection() as connection:
         stay = get_stay(connection, stay_id)
         quota = quota_of(connection, stay_id)
@@ -389,7 +420,8 @@ def get_stay_rooming(stay_id: int):
     def describe(g):
         if g["staff_id"] is not None:
             s = staff[g["staff_id"]]
-            return {"guest_id": g["id"], "kind": "staff", "staff_id": s["id"], "name": s["name"], "role": s["role"]}
+            return {"guest_id": g["id"], "kind": "staff", "staff_id": s["id"], "name": s["name"], "role": s["role"],
+                    "phone": s["phone"]}
         p = passengers.get(g["passenger_id"])
         note = notes.get(g["passenger_id"], {})
         return {
@@ -418,18 +450,18 @@ def get_stay_rooming(stay_id: int):
          "single_supplement": notes.get(pid, {}).get("single_supplement", False)}
         for pid, p in passengers.items() if pid not in placed_passengers
     ] + [
-        {"kind": "staff", "staff_id": sid, "name": s["name"], "role": s["role"]}
+        {"kind": "staff", "staff_id": sid, "name": s["name"], "role": s["role"], "phone": s["phone"]}
         for sid, s in staff.items() if sid not in placed_staff
     ]
 
     return {
         "stay": stay,
-        "trip": {k: trip[k] for k in ("id", "destination", "departure_date", "return_date", "hotel")},
+        "trip": {k: trip.get(k) for k in ("id", "destination", "departure_date", "return_date", "hotel")},
         "quota": quota,
         "rooms": room_list,
         "unassigned": unassigned,
         "left_trip": [g for r in room_list for g in r["guests"] if g.get("left_trip")],
-    }
+    }, trip
 
 
 # ---- Auto-assign ----

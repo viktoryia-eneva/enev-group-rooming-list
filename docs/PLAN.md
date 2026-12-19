@@ -81,7 +81,9 @@ New `frontend/` here: React 19 + Vite, the same `api.js`, `translations.js` (bg 
 
 ---
 
-## Step 4 – Exports
+## Step 4 – Exports ✅ built
+
+The three lists come from one table built on the server (`backend/exports.py`): `GET /stays/{id}/lists/{hotel|checkin|guide}` for the print page (browser → Print / PDF) and `…/excel` for the Excel file, so the two never differ. Hotel and check-in lists are in English with Latin names (and the group name in Latin letters), staff marked by role, no phones; the guide's sheet is Bulgarian, staff first, with the client's phone. People who left the trip or have no room are on no list (the screen warns how many have no room). Checked in the browser on made-up data; 46 tests pass. Not done yet: the owner printing one of each from a real trip.
 
 - **Rooming list for the hotel:** Excel (openpyxl, like Management) and a print page (→ PDF from the browser): hotel, dates, rooms by type, Latin names, notes, room-type totals. No phones, no gender, no EGN.
 - **Guide's sheet:** staff first, then every room with names in Cyrillic and the client's phone.

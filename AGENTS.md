@@ -6,13 +6,15 @@ Read this file at the start of every session. See `README.md` for the idea, plan
 A cozy rooming-list app for Enev Group. It reads trips, bookings and passengers from **Enev Group Management** (`viktoryia-eneva/enev-group-management`, PostgreSQL on Supabase), lets the office assign people (and staff: guide, escort, driver) to SGL / DBL / TWIN / TPL rooms in a symbolic hotel view or a plain list view, and exports a printable rooming list for the hotel.
 
 ## Status
-Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch `rooming-door` there), backend and the list-view frontend built (Step 3); exports are next. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). The build plan is in `docs/PLAN.md`: follow its steps in order and tick off what is done there.
+Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch `rooming-door` there), backend and the list-view frontend built (Step 3), printed lists and Excel built (Step 4); the 3D hotel view is next. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). The build plan is in `docs/PLAN.md`: follow its steps in order and tick off what is done there.
 
 ## Map
 | Path | What |
 | --- | --- |
 | `backend/main.py` | API routes and the rooming rules (capacity, one bed per person per stay, quota, "left the trip", auto-assign, swap) |
 | `backend/database.py` | The `rooming` schema and idempotent migrations; never touches Management's tables |
+| `backend/exports.py` | The printed lists (hotel, check-in, guide) as one table → print page and Excel; hotel lists: Latin names, no phones |
+| `backend/transliterate.py` | Copy of Management's Cyrillic → Latin (official Bulgarian rules); keep the two the same |
 | `backend/management_client.py` | The only place that talks to Management (its read-only door, `X-API-Key`) |
 | `backend/auth.py` | Same as Management's: shared password (Argon2), JWT, login rate limit |
 | `backend/setup_db.py` | Creates the `rooming_app` login role: owns only the `rooming` schema, cannot read Management's tables (test first, then `--real` with `ENEV_REAL_ADMIN_URL` given only for that run) |
