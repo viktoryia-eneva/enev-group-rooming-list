@@ -4,7 +4,9 @@ Small steps. Each one ends with something the owner can open and try, and each i
 
 ---
 
-## Step 0 – Agree the look (no real code)
+## Step 0 – Agree the look (no real code) ✅ done
+
+The owner approved the 3D hotel (`design/hotel-3d.html`): light studio backdrop, navy building, ground floor with reception, bar and fireside lounge, a roof terrace, warm rooms with their own wall colour. The list and print layout from `design/sketch.html` stays the starting point for step 3–4.
 
 A static sketch of the two views, with made-up names:
 - **Hotel view:** the cozy cut-away hotel, lobby on the ground floor, a few rooms of each type, staff badges, room colours.
@@ -14,7 +16,9 @@ A static sketch of the two views, with made-up names:
 
 ---
 
-## Step 1 – Read-only door in Enev Group Management
+## Step 1 – Read-only door in Enev Group Management ✅ built, not pushed
+
+Built on the `rooming-door` branch of `enev-group-management` (`backend/rooming_link.py`, `backend/tests/test_rooming_link.py`, all tests pass). Trips list = upcoming trips and those that ended in the last 30 days. Each booking also says how many passengers are still not entered (`missing_passengers`). Left for the owner: merge and push the branch, and set `ENEV_ROOMING_API_KEY` on Render.
 
 Work in the `enev-group-management` repository, on its own branch, with tests.
 
