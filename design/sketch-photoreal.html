@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Скица 2 · Фотореалистичен хотел · Enev Group</title>
+<!-- Step 0 of docs/PLAN.md, second try: the hotel is assembled from photoreal room tiles.
+     DBL and TWIN tiles exist; SGL and TPL are still to come. All names are made up. -->
+<style>
+  :root {
+    --navy: #192d49;          /* ENEV brand, also the concrete of the building */
+    --night: #0d1828;
+    --brass: #d2ab67;
+    --brass-soft: #f3dfb6;
+    --glass: rgb(255 248 236 / .82);
+    --ink: #2a2117;
+    --amber: #f0b24a;
+    --red: #e0634b;
+    --heading: Georgia, "Times New Roman", serif;
+    --body: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; font-family: var(--body); color: #e8edf4;
+    background:
+      radial-gradient(60rem 30rem at 50% 105%, rgb(240 178 74 / .18), transparent 70%),
+      radial-gradient(14px 14px at 8% 30%, rgb(240 190 110 / .35), transparent 70%),
+      radial-gradient(10px 10px at 14% 62%, rgb(110 200 210 / .3), transparent 70%),
+      radial-gradient(18px 18px at 92% 40%, rgb(240 190 110 / .3), transparent 70%),
+      radial-gradient(12px 12px at 86% 70%, rgb(110 200 210 / .28), transparent 70%),
+      radial-gradient(9px 9px at 4% 84%, rgb(240 190 110 / .3), transparent 70%),
+      radial-gradient(9px 9px at 96% 18%, rgb(255 255 255 / .25), transparent 70%),
+      linear-gradient(#0a1322, var(--night) 40%, #172a44);
+  }
+  h1, h2, h3 { font-family: var(--heading); font-weight: normal; text-wrap: balance; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+    padding: .9rem 1.5rem; border-bottom: 1px solid rgb(210 171 103 / .25);
+    background: rgb(13 24 40 / .7);
+  }
+  .brand { font-family: var(--heading); font-size: 1.25rem; letter-spacing: .04em; }
+  .brand small { font-family: var(--body); font-size: .8rem; color: var(--brass); margin-inline-start: .5rem; letter-spacing: .12em; text-transform: uppercase; }
+  .trip { margin-inline-start: auto; padding: .45rem .9rem; border-radius: 999px; border: 1px solid rgb(210 171 103 / .4); color: var(--brass-soft); font-size: .9rem; }
+  .views { display: flex; padding: 3px; border-radius: 999px; background: rgb(255 255 255 / .07); }
+  .views span { padding: .35rem .9rem; border-radius: 999px; font-size: .85rem; color: #b9c4d3; }
+  .views .on { background: var(--brass); color: var(--night); }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 2rem; padding: 2.5rem 1.5rem 3rem; max-width: 1380px; margin: 0 auto; align-items: start; }
+
+  /* ---------- Building ---------- */
+  .hotel { container-type: inline-size; max-width: 1000px; margin: 0 auto; width: 100%; }
+  .roof {
+    position: relative; margin: 0 4%; padding: 1.1rem 1rem 1.3rem; text-align: center;
+    background: linear-gradient(#22395a, var(--navy)); border-radius: 10px 10px 0 0;
+    box-shadow: 0 -30px 60px -20px rgb(240 178 74 / .25);
+  }
+  .roof::after { /* warm uplight under the sign */
+    content: ""; position: absolute; inset: auto 20% 0; height: 3px; border-radius: 3px;
+    background: var(--amber); box-shadow: 0 0 18px 6px rgb(240 178 74 / .55);
+  }
+  .roof h1 { margin: 0; font-size: clamp(1.4rem, 3.6cqi, 2.3rem); letter-spacing: .18em; text-transform: uppercase; color: var(--brass-soft); text-shadow: 0 0 18px rgb(240 178 74 / .6); }
+  .roof p { margin: .25rem 0 0; font-size: .8rem; letter-spacing: .3em; text-transform: uppercase; color: var(--brass); }
+
+  .floors { background: var(--navy); padding: 0 1.2%; border-radius: 0 0 4px 4px; box-shadow: 0 40px 80px -30px rgb(0 0 0 / .8); }
+  .floor { display: grid; grid-template-columns: repeat(3, 1fr); position: relative; }
+  .floor-no {
+    position: absolute; inset-inline-start: -2.4rem; top: 50%; translate: 0 -50%;
+    font-family: var(--heading); color: var(--brass); font-size: .9rem; opacity: .8;
+  }
+
+  .room { position: relative; aspect-ratio: 3 / 2; overflow: hidden; isolation: isolate; transition: transform .35s ease, box-shadow .35s ease; }
+  .room img { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter .6s ease; }
+  .room:hover { transform: scale(1.035); z-index: 2; box-shadow: 0 18px 40px -10px rgb(0 0 0 / .7), 0 0 0 2px var(--brass); }
+  @media (prefers-reduced-motion: reduce) { .room, .room img { transition: none; } .room:hover { transform: none; } }
+
+  .label {
+    position: absolute; top: 10%; inset-inline-start: 4%; display: flex; gap: .3rem; align-items: center;
+    padding: .18rem .55rem; border-radius: 999px; font-size: clamp(.62rem, 1.3cqi, .78rem);
+    background: rgb(13 24 40 / .72); color: var(--brass-soft); letter-spacing: .05em;
+  }
+  .label b { color: white; font-weight: 600; }
+  .state {
+    position: absolute; top: 10%; inset-inline-end: 4%; padding: .18rem .55rem; border-radius: 999px;
+    font-size: clamp(.6rem, 1.2cqi, .74rem); font-weight: 600;
+  }
+
+  .plate {
+    position: absolute; inset-inline: 0; bottom: 14%; margin-inline: auto; width: fit-content; max-width: 88%;
+    padding: .35rem .75rem; border-radius: 10px; text-align: center;
+    background: var(--glass); color: var(--ink);
+    box-shadow: 0 6px 18px -6px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(210 171 103 / .7);
+    font-size: clamp(.66rem, 1.45cqi, .86rem); line-height: 1.25;
+  }
+  @supports (backdrop-filter: blur(6px)) {
+    .plate { background: rgb(255 248 236 / .7); backdrop-filter: blur(6px) saturate(1.2); }
+  }
+  .plate .who { display: flex; align-items: center; justify-content: center; gap: .35rem; font-family: var(--heading); font-size: 1.08em; }
+  .plate .dot { width: .6em; height: .6em; border-radius: 50%; flex: none; }
+  .plate .role { display: block; font-size: .78em; letter-spacing: .14em; text-transform: uppercase; color: #8a6a2f; }
+  .plate .msg { display: block; font-size: .8em; color: #a63a24; margin-top: .1rem; }
+
+  /* States */
+  .room.partial { box-shadow: inset 0 0 0 3px var(--amber); }
+  .room.partial .state { background: var(--amber); color: var(--night); }
+  .room.problem .state { background: var(--red); color: white; }
+  .room.problem .plate { box-shadow: 0 6px 18px -6px rgb(0 0 0 / .55), inset 0 0 0 2px var(--red); }
+  .room.problem::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--red), inset 0 0 40px rgb(224 99 75 / .35); pointer-events: none; }
+  .room.empty img { filter: brightness(.42) saturate(.45) contrast(1.1) hue-rotate(-12deg); }
+  .room.empty::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(25 45 73 / .35), rgb(13 24 40 / .55)); z-index: 1; pointer-events: none; }
+  .room.empty .label, .room.empty .state { z-index: 2; }
+  .room.empty .state { background: rgb(255 255 255 / .12); color: #c9d3e0; }
+  .room.empty .drop {
+    position: absolute; inset: 30% 18% 18%; z-index: 2; display: grid; place-items: center;
+    border: 1.5px dashed rgb(210 171 103 / .5); border-radius: 12px; color: rgb(243 223 182 / .75);
+    font-size: clamp(.62rem, 1.3cqi, .8rem); letter-spacing: .1em; text-transform: uppercase;
+  }
+
+  /* ---------- Lobby ---------- */
+  .lobby {
+    position: relative; display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: center;
+    margin: 0 1.2%; padding: 1.1rem 1.4rem; border-radius: 0 0 10px 10px;
+    background:
+      radial-gradient(30rem 8rem at 50% 0%, rgb(240 178 74 / .32), transparent 70%),
+      linear-gradient(#3b2a1c, #23180f);
+    border-top: 3px solid var(--brass);
+  }
+  .lobby h2 { margin: 0; font-size: 1.15rem; color: var(--brass-soft); }
+  .lobby p { margin: .15rem 0 .6rem; font-size: .8rem; color: #cdb998; }
+  .waiting { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .chip {
+    display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .75rem; border-radius: 10px;
+    background: var(--glass); color: var(--ink); font-size: .88rem; cursor: grab;
+    box-shadow: 0 6px 16px -8px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(210 171 103 / .7);
+  }
+  .chip small { color: #7a6440; font-size: .72rem; }
+  .chip .dot { width: .6em; height: .6em; border-radius: 50%; }
+  .entrance { text-align: center; font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: var(--brass); }
+  .entrance span { display: block; width: 74px; height: 86px; margin: 0 auto .35rem; border-radius: 6px 6px 0 0; background: linear-gradient(rgb(240 178 74 / .55), rgb(240 178 74 / .15)); box-shadow: 0 0 30px rgb(240 178 74 / .35), inset 0 0 0 2px var(--brass); }
+  .ground { height: 14px; margin: 0 -2%; border-radius: 3px; background: linear-gradient(#24364f, #0c1524); }
+
+  @container (width < 640px) {
+    .floor { grid-template-columns: repeat(2, 1fr); }
+    .floor-no { display: none; }
+  }
+
+  /* ---------- Side panel ---------- */
+  .panel {
+    position: sticky; top: 1.5rem; display: grid; gap: 1.3rem; padding: 1.3rem; border-radius: 16px;
+    background: rgb(25 45 73 / .72); border: 1px solid rgb(210 171 103 / .25);
+    box-shadow: 0 30px 60px -30px rgb(0 0 0 / .8);
+  }
+  .panel h3 { margin: 0 0 .55rem; font-size: 1.05rem; color: var(--brass-soft); }
+  .quota { display: grid; gap: .45rem; }
+  .quota div { display: grid; grid-template-columns: 3rem 1fr auto; gap: .6rem; align-items: center; font-size: .88rem; }
+  .bar { height: 6px; border-radius: 6px; background: rgb(255 255 255 / .12); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--brass), var(--amber)); border-radius: 6px; }
+  .quota small, .muted { color: #9fb0c6; font-size: .8rem; }
+  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; font-size: .86rem; }
+  .list li { display: flex; gap: .5rem; align-items: baseline; }
+  .list .k { color: var(--brass); min-width: 5.6rem; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; }
+  .alert { padding: .55rem .7rem; border-radius: 10px; font-size: .82rem; line-height: 1.35; }
+  .alert.red { background: rgb(224 99 75 / .16); border: 1px solid rgb(224 99 75 / .5); }
+  .alert.amber { background: rgb(240 178 74 / .12); border: 1px solid rgb(240 178 74 / .45); }
+  .btn { display: block; width: 100%; padding: .7rem; border-radius: 12px; font: inherit; font-size: .92rem; cursor: pointer; border: 1px solid rgb(210 171 103 / .5); background: transparent; color: var(--brass-soft); }
+  .btn.primary { background: linear-gradient(var(--brass), #b98d45); color: var(--night); border-color: transparent; font-weight: 600; }
+  .note { font-size: .75rem; color: #8698b0; line-height: 1.4; }
+
+  @media (width < 1000px) {
+    .layout { grid-template-columns: 1fr; }
+    .panel { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand">Enev Group<small>Стаи</small></span>
+  <span class="trip">Виена и Залцбург · 12–15.03.2027 · 16 гости + 3 персонал</span>
+  <span class="views" aria-label="Изглед"><span class="on">Хотел</span><span>Списък</span></span>
+</header>
+
+<main class="layout">
+  <section class="hotel" aria-label="Hotel Lindenhof">
+    <div class="roof">
+      <h1>Hotel Lindenhof</h1>
+      <p>Виена · 12 – 14 март</p>
+    </div>
+
+    <div class="floors">
+      <!-- Floor 3 -->
+      <div class="floor">
+        <span class="floor-no">3</span>
+        <article class="room">
+          <img src="tiles/dbl.webp" alt="">
+          <span class="label"><b>301</b> DBL</span>
+          <div class="plate"><span class="who"><span class="dot" style="background:#3f7d5c"></span>Иван и Мария Петрови</span></div>
+        </article>
+        <article class="room">
+          <img src="tiles/dbl.webp" alt="">
+          <span class="label"><b>302</b> DBL</span>
+          <div class="plate"><span class="who"><span class="dot" style="background:#8a4f7d"></span>Георги и Анна Димови</span></div>
+        </article>
+        <article class="room empty">
+          <img src="tiles/twin.webp" alt="">
+          <span class="label"><b>303</b> TWIN</span>
+          <span class="state">свободна</span>
+          <span class="drop">пусни тук</span>
+        </article>
+      </div>
+
+      <!-- Floor 2 -->
+      <div class="floor">
+        <span class="floor-no">2</span>
+        <article class="room problem">
+          <img src="tiles/dbl.webp" alt="">
+          <span class="label"><b>201</b> DBL</span>
+          <span class="state">провери</span>
+          <div class="plate"><span class="who"><span class="dot" style="background:#7d5a9c"></span>Тодор Стоянов · Борис Лазаров</span><span class="msg">Тодор е платил единична стая</span></div>
+        </article>
+        <article class="room partial">
+          <img src="tiles/twin.webp" alt="">
+          <span class="label"><b>202</b> TWIN</span>
+          <span class="state">1 свободно място</span>
+          <div class="plate"><span class="who"><span class="dot" style="background:#5f8a3a"></span>Даниела Костова</span></div>
+        </article>
+        <article class="room">
+          <img src="tiles/dbl.webp" alt="">
+          <span class="label"><b>203</b> DBL</span>
+          <div class="plate"><span class="who"><span class="dot" style="background:#b0533f"></span>Николай и Цвета Василеви</span></div>
+        </article>
+      </div>
+
+      <!-- Floor 1: staff -->
+      <div class="floor">
+        <span class="floor-no">1</span>
+        <article class="room">
+          <img src="tiles/dbl.webp" alt="">
+          <span class="label"><b>101</b> DBL</span>
+          <div class="plate"><span class="role">Гид</span><span class="who">Стефка Иванова</span></div>
+        </article>
+        <article class="room">
+          <img src="tiles/dbl.webp" alt="">
+          <span class="label"><b>102</b> DBL</span>
+          <div class="plate"><span class="role">Придружител</span><span class="who">Радка Костадинова</span></div>
+        </article>
+        <article class="room">
+          <img src="tiles/dbl.webp" alt="">
+          <span class="label"><b>103</b> DBL</span>
+          <div class="plate"><span class="role">Шофьор</span><span class="who">Димитър Колев</span></div>
+        </article>
+      </div>
+    </div>
+
+    <div class="lobby">
+      <div>
+        <h2>Фоайе</h2>
+        <p>Още не са настанени. Хвани някого и го пусни в стая.</p>
+        <div class="waiting">
+          <span class="chip"><span class="dot" style="background:#4f7fa8"></span>Христина Маринова <small>търси съквартирантка</small></span>
+          <span class="chip"><span class="dot" style="background:#c08a3e"></span>Велислава Тодорова <small>търси съквартирантка</small></span>
+        </div>
+      </div>
+      <div class="entrance"><span></span>вход</div>
+    </div>
+    <div class="ground"></div>
+  </section>
+
+  <aside class="panel">
+    <div>
+      <h3>Квота от хотела</h3>
+      <div class="quota">
+        <div><b>DBL</b><span class="bar"><i style="width:100%"></i></span><small>7 / 7</small></div>
+        <div><b>TWIN</b><span class="bar"><i style="width:50%"></i></span><small>1 / 2</small></div>
+      </div>
+    </div>
+    <div>
+      <h3>Персонал</h3>
+      <ul class="list">
+        <li><span class="k">Гид</span>Стефка Иванова</li>
+        <li><span class="k">Придружител</span>Радка Костадинова</li>
+        <li><span class="k">Шофьор</span>Димитър Колев</li>
+      </ul>
+    </div>
+    <div style="display:grid;gap:.5rem">
+      <h3>За проверка</h3>
+      <div class="alert red">Тодор Стоянов е платил единична стая, а е в двойна (201).</div>
+      <div class="alert amber">2 души чакат във фоайето. В 202 има свободно място.</div>
+    </div>
+    <div style="display:grid;gap:.55rem">
+      <button class="btn primary" type="button">Разпредели автоматично</button>
+      <button class="btn" type="button">Принтирай за хотела</button>
+    </div>
+    <p class="note">Скица: DBL и TWIN са с истинските снимки; персоналът временно е в DBL, докато дойде снимката на SGL. TPL също идва. Всички имена са измислени.</p>
+  </aside>
+</main>
+
+</body>
+</html>
