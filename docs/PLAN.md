@@ -83,9 +83,13 @@ New `frontend/` here: React 19 + Vite, the same `api.js`, `translations.js` (bg 
 
 ---
 
-## Step 5 – The cozy hotel view
+## Step 5 – The 3D hotel view
 
-- The hotel is drawn from the stay's rooms: rooms per floor fixed, as many floors as needed, lobby at the bottom with the people still waiting, the hotel's name on the sign.
+Agreed look: `design/hotel-3d.html` (run `node design/serve.mjs`). Real 3D with Three.js; the room modules come from the owner's Blender file `design/blender/ENE-Vallery-Hotel.blend`, exported by `design/blender/export_rooms.py` to `design/models/*.glb` (SGL and TPL are derived from DBL and TWIN).
+
+- The hotel is built from the stay's rooms: rooms drop in one by one onto the gold-lit base (the Blender animation), 1–3 rooms per floor, as many floors as needed; lights go on in occupied rooms, empty rooms stay dark; the hotel's name glows above.
+- Small name plates on each room; full names on hover; the lobby (people still waiting) lives in the side panel.
+- Before release: compress the models (meshopt/Draco) and consider baked lighting for phones.
 - Drag and drop with pointer events, so it works with a mouse and on a touch screen. A whole booking moves together.
 - Room colours: green full, yellow a free bed, red a problem, dark unused.
 - Lights on with "Everyone is home" when all are placed.

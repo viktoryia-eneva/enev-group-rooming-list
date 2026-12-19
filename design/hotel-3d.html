@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Скица 4 · 3D хотел · Enev Group</title>
+<!-- Step 0 of docs/PLAN.md, 3D version. Room modules come from the owner's Blender file
+     (design/blender/export_rooms.py → design/models/*.glb). All names are made up.
+     Serve over http: node design/serve.mjs -->
+<style>
+  :root {
+    --navy: #192d49;
+    --night: #070e19;
+    --brass: #d2ab67;
+    --brass-soft: #f3dfb6;
+    --amber: #f0b24a;
+    --red: #e0634b;
+    --ink: #2a2117;
+    --heading: Georgia, "Times New Roman", serif;
+    --body: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: var(--body); color: #e8edf4; overflow: hidden;
+    background: radial-gradient(120% 80% at 50% 0%, #22385a 0%, #101d31 45%, var(--night) 100%);
+  }
+  h1, h2, h3 { font-family: var(--heading); font-weight: normal; }
+
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; touch-action: none; }
+  .labels { position: absolute; inset: 0; pointer-events: none; }
+
+  .topbar {
+    position: fixed; inset: 0 0 auto 0; z-index: 2; display: flex; align-items: center; gap: 1rem;
+    padding: 1rem 1.5rem; pointer-events: none;
+  }
+  .brand { font-family: var(--heading); font-size: 1.2rem; letter-spacing: .04em; }
+  .brand small { font-family: var(--body); font-size: .74rem; color: var(--brass); margin-inline-start: .5rem; letter-spacing: .16em; text-transform: uppercase; }
+  .trip { padding: .4rem .9rem; border-radius: 999px; border: 1px solid rgb(210 171 103 / .35); color: var(--brass-soft); font-size: .85rem; background: rgb(7 14 25 / .4); }
+
+  /* Room name plates, attached to the rooms in 3D */
+  .plate {
+    padding: .18rem .55rem; border-radius: 999px; text-align: center; white-space: nowrap;
+    background: rgb(255 248 236 / .86); color: var(--ink); font-size: 11px; line-height: 1.3;
+    box-shadow: 0 8px 22px -8px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(210 171 103 / .75);
+    opacity: 0; translate: 0 6px; transition: opacity .5s ease, translate .5s ease, box-shadow .25s ease;
+  }
+  @supports (backdrop-filter: blur(6px)) { .plate { background: rgb(255 248 236 / .74); backdrop-filter: blur(6px) saturate(1.2); } }
+  .plate.show { opacity: 1; translate: 0 0; }
+  .plate .line { display: inline-flex; align-items: center; gap: .35rem; }
+  .plate .line b { font-weight: 600; color: #8a6a2f; }
+  .plate .full { display: none; padding-top: .25rem; }
+  .plate.hover { border-radius: 12px; padding: .35rem .7rem; z-index: 5; }
+  .plate.hover .full { display: grid; }
+  .plate .who { justify-content: center; }
+  .plate .no { display: block; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #8a6a2f; }
+  .plate .who { display: inline-flex; align-items: center; gap: .35rem; font-family: var(--heading); font-size: 13px; }
+  .plate .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .plate .msg { display: block; font-size: 10.5px; color: #a63a24; }
+  .plate.partial .dot { box-shadow: 0 0 0 2px var(--amber); }
+  .plate.partial { box-shadow: 0 8px 22px -8px rgb(0 0 0 / .7), inset 0 0 0 2px var(--amber); }
+  .plate.problem { box-shadow: 0 8px 22px -8px rgb(0 0 0 / .7), inset 0 0 0 2px var(--red); }
+  .plate.empty { background: rgb(7 14 25 / .7); color: #c9d3e0; box-shadow: inset 0 0 0 1px rgb(210 171 103 / .35); }
+  .plate.empty .no { color: var(--brass); }
+  .plate.hover { box-shadow: 0 10px 26px -6px rgb(0 0 0 / .8), inset 0 0 0 2px var(--brass); }
+
+  .sign { text-align: center; opacity: 0; transition: opacity 1.2s ease; }
+  .sign.show { opacity: 1; }
+  .sign h1 { margin: 0; font-size: 26px; letter-spacing: .22em; text-transform: uppercase; color: var(--brass-soft); text-shadow: 0 0 18px rgb(240 178 74 / .7); white-space: nowrap; }
+  .sign p { margin: .2rem 0 0; font-size: 11px; letter-spacing: .32em; text-transform: uppercase; color: var(--brass); }
+
+  /* Floating panel */
+  .panel {
+    position: fixed; z-index: 2; top: 1rem; right: 1rem; width: 300px; max-height: calc(100% - 2rem); overflow: auto;
+    display: grid; gap: 1.1rem; padding: 1.2rem; border-radius: 18px;
+    background: rgb(16 29 49 / .72); border: 1px solid rgb(210 171 103 / .22);
+    box-shadow: 0 30px 60px -30px rgb(0 0 0 / .9);
+  }
+  @supports (backdrop-filter: blur(10px)) { .panel { background: rgb(16 29 49 / .55); backdrop-filter: blur(14px); } }
+  .panel h3 { margin: 0 0 .55rem; font-size: 1rem; color: var(--brass-soft); }
+  .quota { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem; }
+  .quota label { display: grid; gap: .25rem; font-size: .72rem; color: #9fb0c6; text-align: center; }
+  .quota label b { color: #e8edf4; font-size: .82rem; }
+  .quota input {
+    width: 100%; padding: .45rem .2rem; border-radius: 10px; font: inherit; font-size: 1rem; text-align: center;
+    background: rgb(255 255 255 / .06); color: white; border: 1px solid rgb(210 171 103 / .35);
+  }
+  .quota input:focus-visible, .btn:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .btn { display: block; width: 100%; margin-top: .8rem; padding: .7rem; border-radius: 12px; font: inherit; font-size: .92rem; cursor: pointer; border: 0; background: linear-gradient(var(--brass), #b98d45); color: var(--night); font-weight: 600; }
+  .stats { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .stats span { padding: .22rem .55rem; border-radius: 999px; font-size: .74rem; background: rgb(255 255 255 / .07); }
+  .alerts { display: grid; gap: .4rem; }
+  .alert { padding: .5rem .65rem; border-radius: 10px; font-size: .8rem; line-height: 1.35; }
+  .alert.red { background: rgb(224 99 75 / .16); border: 1px solid rgb(224 99 75 / .5); }
+  .alert.amber { background: rgb(240 178 74 / .1); border: 1px solid rgb(240 178 74 / .4); }
+  .alert.ok { background: rgb(80 170 120 / .14); border: 1px solid rgb(80 170 120 / .45); }
+  .lobby { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .chip { display: inline-flex; align-items: center; gap: .4rem; padding: .32rem .6rem; border-radius: 10px; font-size: .8rem; background: rgb(255 248 236 / .88); color: var(--ink); }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .note { margin: 0; font-size: .72rem; color: #8698b0; line-height: 1.45; }
+  .loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--brass-soft); font-family: var(--heading); letter-spacing: .2em; text-transform: uppercase; font-size: .9rem; }
+
+  @media (width < 760px) {
+    .panel { inset: auto .6rem .6rem .6rem; width: auto; max-height: 42%; }
+    .trip { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+<div class="loading" id="loading">Строим хотела…</div>
+
+<header class="topbar">
+  <span class="brand">Enev Group<small>Стаи</small></span>
+  <span class="trip">Виена и Залцбург · 12–15.03.2027</span>
+</header>
+
+<aside class="panel">
+  <form id="quota-form">
+    <h3>Квота от хотела</h3>
+    <div class="quota">
+      <label><b>SGL</b><input type="number" name="SGL" min="0" max="12" value="4" aria-label="Единични стаи"></label>
+      <label><b>DBL</b><input type="number" name="DBL" min="0" max="12" value="5" aria-label="Двойни стаи"></label>
+      <label><b>TWIN</b><input type="number" name="TWIN" min="0" max="12" value="2" aria-label="Стаи с две легла"></label>
+      <label><b>TPL</b><input type="number" name="TPL" min="0" max="12" value="1" aria-label="Тройни стаи"></label>
+    </div>
+    <button class="btn" type="submit">Построй хотела</button>
+  </form>
+  <div class="stats" id="stats"></div>
+  <div>
+    <h3>Фоайе</h3>
+    <div class="lobby" id="lobby"></div>
+  </div>
+  <div>
+    <h3>За проверка</h3>
+    <div class="alerts" id="alerts"></div>
+  </div>
+  <p class="note">Завърти сградата с мишката или с пръст. Стаите са от твоя Blender файл. Всички имена са измислени.</p>
+</aside>
+
+<div hidden>
+  <div class="sign" id="sign"><h1>Hotel Lindenhof</h1><p>Виена · 12 – 14 март</p></div>
+</div>
+
+<script type="importmap">
+  { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+  // ---- Made-up trip data (in the app this comes from Enev Group Management) ----
+  const STAFF = [
+    { name: 'Стефка Иванова', role: 'Гид' },
+    { name: 'Радка Костадинова', role: 'Придружител' },
+    { name: 'Димитър Колев', role: 'Шофьор' },
+  ];
+  const BOOKINGS = [
+    { names: ['Иван', 'Мария'], family: 'Петрови', color: '#3f7d5c' },
+    { names: ['Георги', 'Анна'], family: 'Димови', color: '#8a4f7d' },
+    { names: ['Николай', 'Цвета'], family: 'Василеви', color: '#b0533f' },
+    { names: ['Пламен', 'Силвия'], family: 'Илиеви', color: '#4f7fa8' },
+    { names: ['Петя', 'Калин', 'Ния'], family: 'Георгиеви', color: '#c08a3e' },
+    { names: ['Тодор Стоянов'], color: '#7d5a9c', paidSingle: true, g: 'm' },
+    { names: ['Борис Лазаров'], color: '#5c8f8f', g: 'm' },
+    { names: ['Даниела Костова'], color: '#5f8a3a', g: 'f' },
+    { names: ['Христина Маринова'], color: '#a86a8a', g: 'f' },
+    { names: ['Велислава Тодорова'], color: '#8a7a3a', g: 'f' },
+    { names: ['Елена Николова'], color: '#6a7fb0', g: 'f' },
+  ];
+  const TYPES = ['SGL', 'DBL', 'TWIN', 'TPL'];
+  const CAPACITY = { SGL: 1, DBL: 2, TWIN: 2, TPL: 3 };
+
+  // ---- Auto-assign: staff -> SGL, paid single -> SGL, 3 -> TPL, 2 -> DBL (else TWIN), singles paired in TWIN by gender ----
+  function assign(quota) {
+    const rooms = [];
+    for (const type of TYPES) for (let i = 0; i < quota[type]; i++) rooms.push({ type, guests: [] });
+    const free = (type) => rooms.find(r => r.type === type && r.guests.length === 0);
+    const waiting = [];
+    for (const s of STAFF) {
+      const room = free('SGL') || free('TWIN') || free('DBL');
+      room ? room.guests.push({ name: s.name, role: s.role }) : waiting.push({ name: s.name, note: s.role.toLowerCase() });
+    }
+    const people = (b) => b.names.map(n => ({ name: b.family ? `${n} ${b.family}` : n, short: n, color: b.color, paidSingle: b.paidSingle, family: b.family, g: b.g }));
+    const singles = [];
+    for (const b of BOOKINGS) {
+      if (b.names.length === 1) { (b.paidSingle && free('SGL')) ? free('SGL').guests.push(...people(b)) : singles.push(...people(b)); continue; }
+      const room = b.names.length === 3 ? free('TPL') : (free('DBL') || free('TWIN'));
+      room ? room.guests.push(...people(b)) : waiting.push(...people(b).map(p => ({ ...p, note: 'няма стая' })));
+    }
+    for (const p of singles) {
+      const half = rooms.find(r => r.type === 'TWIN' && r.guests.length === 1 && !r.guests[0].role && r.guests[0].g === p.g);
+      const room = half || free('TWIN') || free('SGL');
+      room ? room.guests.push(p) : waiting.push({ ...p, note: 'търси съквартирант(ка)' });
+    }
+    return { rooms, waiting };
+  }
+
+  // ---- Three.js scene ----
+  const ROOM_W = 5.42, ROOM_H = 2.34, BASE_W = 5.8;
+  const stage = document.getElementById('stage');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.append(renderer.domElement);
+
+  const labels = new CSS2DRenderer();
+  labels.domElement.className = 'labels';
+  stage.append(labels.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
+  const VIEW_DIR = new THREE.Vector3(3.7, 8.5, 19).normalize();   // the camera angle from the Blender file
+
+  const controls = new OrbitControls(camera, renderer.domElement);   // the label layer lets pointer events through
+  controls.enableDamping = true;
+  controls.enablePan = false;
+  controls.minZoom = 0.7; controls.maxZoom = 2.6;
+  controls.minAzimuthAngle = -0.75; controls.maxAzimuthAngle = 0.95;
+  controls.minPolarAngle = 0.85; controls.maxPolarAngle = 1.5;
+
+  // Lights, after the Blender file: warm softbox key, cool front fill, blue rim
+  scene.add(new THREE.HemisphereLight(0x8fa6c8, 0x0b1220, 0.35));
+  const key = new THREE.DirectionalLight(0xffc99a, 1.6);
+  key.position.set(8, 22, 14);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.radius = 6;
+  key.shadow.bias = -0.0004;
+  scene.add(key, key.target);
+  const fill = new THREE.DirectionalLight(0xd9e2ff, 0.35);
+  fill.position.set(0, 8, 16);
+  const rim = new THREE.DirectionalLight(0x4080ff, 0.9);
+  rim.position.set(-10, 18, -4);
+  scene.add(fill, rim);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.45 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.27;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const loader = new GLTFLoader();
+  const load = (name) => loader.loadAsync(`models/${name}.glb`).then(g => g.scene);
+  const [tplSGL, tplDBL, tplTWIN, tplTPL, tplBase] = await Promise.all(['sgl', 'dbl', 'twin', 'tpl', 'base'].map(load));
+  const TEMPLATES = { SGL: tplSGL, DBL: tplDBL, TWIN: tplTWIN, TPL: tplTPL };
+  for (const t of [...Object.values(TEMPLATES), tplBase]) {          // our own lights replace the exported ones
+    const drop = [];
+    t.traverse(o => { if (o.isLight) drop.push(o); });
+    drop.forEach(o => o.removeFromParent());
+  }
+  document.getElementById('loading').remove();
+
+  const GLOW = /Luminous shade|City gold|City lights/;
+  const SHELL = /Midnight navy|Navy trim|Blue hour glazing/;    // the building itself never dims
+
+  function makeRoom(type) {
+    const group = TEMPLATES[type].clone(true);
+    const glow = [], inside = [];
+    group.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if (SHELL.test(o.material.name)) return;
+      o.material = o.material.clone();
+      if (GLOW.test(o.material.name)) {
+        o.userData.emissive = o.material.emissive.clone();
+        glow.push(o);
+      } else {
+        o.userData.color = o.material.color.clone();
+        inside.push(o);
+      }
+    });
+    const lamp = new THREE.PointLight(0xffa860, 0, 7, 2);
+    lamp.position.set(0, 1.85, 0.3);
+    group.add(lamp);
+    return { group, glow, inside, lamp };
+  }
+
+  function setLight(room, f) {              // f: 0 = lights off, 1 = full
+    room.lamp.intensity = 14 * f;
+    for (const m of room.glow) m.material.emissive.copy(m.userData.emissive).multiplyScalar(0.04 + 0.96 * f);
+    for (const m of room.inside) m.material.color.copy(m.userData.color).multiplyScalar(0.22 + 0.78 * f);
+  }
+
+  // ---- Build ----
+  const hotel = new THREE.Group();
+  scene.add(hotel);
+  let built = [], signObj = null, buildStart = 0, frameBox = new THREE.Box3();
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  // A small plate: room number and a short name; the full names open on hover.
+  function plateFor(room, no) {
+    const plate = el('div', 'plate');
+    const g = room.guests;
+    const line = el('span', 'line');
+    const dot = el('span', 'dot');
+    line.append(dot, el('b', null, no));
+    const full = el('span', 'full');
+    full.append(el('span', 'no', room.type));
+    if (!g.length) {
+      plate.classList.add('empty'); dot.style.background = 'transparent';
+      line.append('свободна');
+      full.append(el('span', 'who', `Празна ${room.type}`));
+    } else if (g[0].role) {
+      dot.style.background = 'var(--brass)';
+      line.append(`${g[0].name.split(' ')[0]} · ${g[0].role.toLowerCase()}`);
+      full.append(el('span', 'who', `${g[0].name} · ${g[0].role.toLowerCase()}`));
+    } else {
+      dot.style.background = g[0].color;
+      const sameFamily = g.every(p => p.family && p.family === g[0].family);
+      line.append(sameFamily ? g[0].family : g.map(p => `${p.short.split(' ')[0]} ${p.name.split(' ')[1]?.[0] ?? ''}.`).join(' · '));
+      for (const p of g) full.append(el('span', 'who', p.name));
+      const paid = g.find(p => p.paidSingle);
+      if (paid && g.length > 1) { plate.classList.add('problem'); full.append(el('span', 'msg', `${paid.short.split(' ')[0]} е платил единична стая`)); }
+      else if (g.length < CAPACITY[room.type]) { plate.classList.add('partial'); full.append(el('span', 'msg', `${CAPACITY[room.type] - g.length} свободно място`)); }
+    }
+    plate.append(line, full);
+    return plate;
+  }
+
+  function build(quota) {
+    hotel.clear();
+    labels.domElement.querySelectorAll('.plate').forEach(n => n.remove());
+    const { rooms, waiting } = assign(quota);
+    const count = rooms.length;
+    const cols = count <= 4 ? 1 : count <= 10 ? 2 : 3;
+    const floors = Math.max(1, Math.ceil(count / cols));
+
+    const base = tplBase.clone(true);
+    base.scale.x = (cols * ROOM_W + 0.38) / BASE_W;
+    base.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    hotel.add(base);
+
+    built = rooms.map((data, i) => {
+      const f = Math.floor(i / cols), c = i % cols;
+      const room = makeRoom(data.type);
+      const x = (c - (cols - 1) / 2) * ROOM_W, y = f * ROOM_H;
+      room.to = new THREE.Vector3(x, y, 0);
+      room.from = new THREE.Vector3(x + (i % 2 ? -3.9 : 3.9), y + 4.5, 0);
+      room.start = i * 0.32;
+      room.lit = data.guests.length > 0;
+      const no = `${f + 1}0${c + 1}`;
+      room.plate = plateFor(data, no);
+      const label = new CSS2DObject(room.plate);
+      label.position.set(0, 0.02, 2.1);            // on the front edge of the floor slab
+      room.group.add(label);
+      setLight(room, 0);
+      room.group.scale.setScalar(reduceMotion ? 1 : 0);
+      room.group.position.copy(reduceMotion ? room.to : room.from);
+      room.group.userData.room = room;
+      hotel.add(room.group);
+      return { ...room, data, no };
+    });
+
+    const sign = document.getElementById('sign');
+    sign.classList.remove('show');
+    signObj = new CSS2DObject(sign);
+    signObj.position.set(0, floors * ROOM_H + 0.9, 0);
+    hotel.add(signObj);
+
+    // Frame the finished building
+    frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, floors * ROOM_H + 1.6, 2));
+    fitCamera();
+    buildStart = performance.now() / 1000;
+    renderPanel(rooms, waiting, floors);
+  }
+
+  function fitCamera() {
+    const center = frameBox.getCenter(new THREE.Vector3());
+    const size = frameBox.getSize(new THREE.Vector3());
+    const aspect = stage.clientWidth / stage.clientHeight;
+    const panelSpace = innerWidth >= 760 ? 1.35 : 1;                // keep the building clear of the panel
+    const h = Math.max(size.y * 1.3, (size.x * 1.5 * panelSpace) / aspect) / 2;
+    camera.left = -h * aspect; camera.right = h * aspect; camera.top = h; camera.bottom = -h;
+    camera.updateProjectionMatrix();
+    controls.target.copy(center);
+    if (innerWidth >= 760) controls.target.x += (h * aspect) * 0.22;  // building sits left of centre
+    if (innerWidth < 760) controls.target.y -= h * 0.35;              // and above the panel on phones
+    camera.position.copy(controls.target).addScaledVector(VIEW_DIR, 60);
+    camera.zoom = 1;
+    controls.update();
+    key.target.position.copy(center);
+  }
+
+  // ---- Animation, after the Blender keyframes: swoop in from the side, grow, settle ----
+  const DURATION = 1.0, ease = (t) => 1 - Math.pow(1 - t, 3);
+  const tmp = new THREE.Vector3();
+  function animate(now) {
+    const t = now / 1000 - buildStart;
+    let allDone = true;
+    for (const r of built) {
+      const p = reduceMotion ? 1 : Math.min(1, Math.max(0, (t - r.start) / DURATION));
+      if (p < 1) allDone = false;
+      const mid = tmp.copy(r.from).sub(r.to).multiplyScalar(0.55).add(r.to);
+      if (p < 0.33) {
+        const q = ease(p / 0.33);
+        r.group.scale.setScalar(q);
+        r.group.position.lerpVectors(r.from, mid, q);
+      } else {
+        const q = ease((p - 0.33) / 0.67);
+        r.group.scale.setScalar(1);
+        r.group.position.lerpVectors(mid, r.to, q);
+      }
+      if (r.hover) r.group.position.y += 0.12;
+      const lightT = reduceMotion ? 1 : Math.min(1, Math.max(0, (t - r.start - DURATION) / 0.6));
+      setLight(r, r.lit ? lightT : 0);
+      if (lightT > 0.4) r.plate.classList.add('show');
+    }
+    if (allDone || reduceMotion) document.getElementById('sign').classList.add('show');
+    controls.update();
+    renderer.render(scene, camera);
+    labels.render(scene, camera);
+  }
+  renderer.setAnimationLoop(animate);
+
+  // ---- Hover: lift the room under the pointer ----
+  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(pointer, camera);
+    const hit = ray.intersectObjects(built.map(r => r.group), true)[0];
+    let target = null;
+    for (let o = hit?.object; o; o = o.parent) if (o.userData.room) { target = o.userData.room; break; }
+    for (const r of built) {
+      const on = r.group.userData.room === target;
+      r.hover = on;
+      r.plate.classList.toggle('hover', on);
+    }
+  });
+
+  function resize() {
+    renderer.setSize(stage.clientWidth, stage.clientHeight);
+    labels.setSize(stage.clientWidth, stage.clientHeight);
+    fitCamera();
+  }
+  addEventListener('resize', resize);
+
+  // ---- Panel ----
+  function renderPanel(rooms, waiting, floors) {
+    const guests = BOOKINGS.reduce((s, b) => s + b.names.length, 0);
+    document.getElementById('stats').replaceChildren(...[`${rooms.length} стаи`, `${floors} етажа`, `${guests} гости + ${STAFF.length} персонал`].map(t => el('span', null, t)));
+    const lobby = document.getElementById('lobby');
+    lobby.replaceChildren(...(waiting.length ? waiting.map(p => {
+      const chip = el('span', 'chip'); const dot = el('span', 'dot'); dot.style.background = p.color || 'var(--brass)';
+      chip.append(dot, p.name); chip.title = p.note || '';
+      return chip;
+    }) : [el('span', 'note', 'Всички са настанени. 🌙')]));
+    const problems = [], partial = [], empty = [];
+    rooms.forEach((r, i) => {
+      const cols = rooms.length <= 4 ? 1 : rooms.length <= 10 ? 2 : 3;
+      const no = `${Math.floor(i / cols) + 1}0${(i % cols) + 1}`;
+      const paid = r.guests.find(p => p.paidSingle);
+      if (!r.guests.length) empty.push(no);
+      else if (paid && r.guests.length > 1) problems.push(`${paid.name} е платил единична стая, а е в ${r.type} (${no}).`);
+      else if (!r.guests[0].role && r.guests.length < CAPACITY[r.type]) partial.push(no);
+    });
+    const items = [
+      ...problems.map(t => ['red', t]),
+      ...(waiting.length ? [['amber', `${waiting.length} чакат във фоайето.`]] : []),
+      ...(partial.length ? [['amber', `Свободно място в ${partial.join(', ')}.`]] : []),
+      ...(empty.length ? [['amber', `Празни стаи: ${empty.join(', ')}.`]] : []),
+    ];
+    document.getElementById('alerts').replaceChildren(...(items.length ? items : [['ok', 'Всичко е наред. Всички са у дома.']]).map(([k, t]) => el('div', `alert ${k}`, t)));
+  }
+
+  const form = document.getElementById('quota-form');
+  const readQuota = () => Object.fromEntries(TYPES.map(k => [k, Math.max(0, Math.min(12, Number(form.elements[k].value) || 0))]));
+  form.addEventListener('submit', (e) => { e.preventDefault(); build(readQuota()); });
+
+  resize();
+  build(readQuota());
+</script>
+</body>
+</html>
