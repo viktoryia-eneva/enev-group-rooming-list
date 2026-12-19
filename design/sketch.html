@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Скица · Enev Group Rooming List</title>
+<!-- Step 0 of docs/PLAN.md: a static look sketch. All names are made up. -->
+<style>
+  :root {
+    --navy: #192d49;        /* ENEV brand */
+    --navy-2: #2a4569;
+    --cream: #f7efe2;
+    --paper: #fffaf2;
+    --wood: #a86f44;
+    --wood-dark: #6e4126;
+    --green: #2f5d46;
+    --green-soft: #dcebdf;
+    --lamp: #f2a541;
+    --yellow: #e3b23c;
+    --yellow-soft: #fbefcd;
+    --red: #b8432f;
+    --red-soft: #f6dcd5;
+    --ink: #2b2622;
+    --muted: #7b6f63;
+    --line: #e6d9c5;
+    --heading: Georgia, "Times New Roman", serif;
+    --body: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--body); color: var(--ink); background: var(--cream); }
+  h1, h2, h3 { font-family: var(--heading); font-weight: normal; text-wrap: balance; }
+
+  .sketch-nav {
+    display: flex; gap: .5rem; flex-wrap: wrap; align-items: center;
+    padding: .75rem 1.25rem; background: var(--paper); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .sketch-nav strong { margin-inline-end: auto; font-family: var(--heading); font-weight: normal; font-size: 1.1rem; }
+  .sketch-nav a {
+    color: var(--ink); text-decoration: none; padding: .4rem .9rem; border-radius: 999px;
+    border: 1px solid var(--line); background: white; font-size: .9rem;
+  }
+  .sketch-nav a:hover { background: var(--green-soft); }
+
+  .sketch { padding: 2rem 1.25rem 3rem; max-width: 1240px; margin: 0 auto; }
+  .sketch > h2 { margin: 0 0 .25rem; font-size: 1.6rem; }
+  .sketch > p.lead { margin: 0 0 1.5rem; color: var(--muted); }
+
+  /* ---------- App frame ---------- */
+  .app { border-radius: 18px; overflow: hidden; box-shadow: 0 18px 40px -18px rgb(43 38 34 / .45); background: var(--paper); }
+  .topbar { display: flex; align-items: center; gap: 1rem; padding: .8rem 1.25rem; background: var(--navy); color: #e9eef5; }
+  .topbar .brand { font-family: var(--heading); font-size: 1.15rem; }
+  .topbar .brand small { opacity: .7; font-family: var(--body); font-size: .8rem; margin-inline-start: .35rem; }
+  .topbar .trip { margin-inline-start: auto; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .2); border-radius: 10px; padding: .4rem .8rem; font-size: .9rem; }
+  .topbar .views { display: flex; background: rgb(255 255 255 / .1); border-radius: 10px; padding: 3px; }
+  .topbar .views span { padding: .3rem .8rem; border-radius: 8px; font-size: .85rem; }
+  .topbar .views .on { background: var(--paper); color: var(--ink); }
+
+  .workspace { display: grid; grid-template-columns: 1fr 290px; }
+
+  /* ---------- Night scene + hotel ---------- */
+  .scene {
+    container-type: inline-size;
+    padding: 2rem 1.5rem 0;
+    background:
+      radial-gradient(2px 2px at 12% 18%, #fff8 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 28% 8%, #fff7 50%, transparent 51%),
+      radial-gradient(2px 2px at 71% 12%, #fff9 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 88% 26%, #fff6 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 46% 4%, #fff6 50%, transparent 51%),
+      radial-gradient(40px 40px at calc(100% - 48px) 36px, #fdf3d8 45%, transparent 47%),
+      linear-gradient(var(--navy) 0%, var(--navy-2) 70%, #3c5a7c 100%);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .hotel { width: min(100%, 780px); }
+  .roof {
+    position: relative; height: 70px; background: var(--wood-dark);
+    clip-path: polygon(4% 100%, 14% 0, 86% 0, 96% 100%);
+  }
+  .sign {
+    position: relative; margin: -52px auto 0; width: fit-content; z-index: 1;
+    background: var(--paper); border: 3px solid var(--wood-dark); border-radius: 10px;
+    padding: .35rem 1.1rem; text-align: center; box-shadow: 0 0 24px rgb(242 165 65 / .45);
+  }
+  .sign b { display: block; font-family: var(--heading); font-weight: normal; font-size: 1.15rem; }
+  .sign span { font-size: .75rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+
+  .building { margin-top: 14px; background: var(--wood); padding: 10px; border-radius: 6px 6px 0 0; display: grid; gap: 10px; }
+  .floor { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; position: relative; }
+  .floor::before {
+    content: attr(data-floor); position: absolute; inset-inline-start: -2.2rem; top: 50%; translate: 0 -50%;
+    color: #fff9; font-size: .75rem; font-family: var(--heading);
+  }
+
+  .room {
+    position: relative; min-height: 150px; border-radius: 6px; padding: .45rem .5rem .4rem;
+    background: #3a3f4a; color: #cfd3da; display: flex; flex-direction: column;
+    border: 2px solid transparent;
+  }
+  .room[data-state] { background: radial-gradient(circle at 50% 0%, #ffe8b8 0, #f8e3c2 35%, #f1dcbd 100%); color: var(--ink); }
+  .room[data-state="partial"] { border-color: var(--yellow); }
+  .room[data-state="problem"] { border-color: var(--red); }
+  .room .lamp { position: absolute; top: 0; left: 50%; translate: -50% 0; width: 22px; height: 10px; border-radius: 0 0 22px 22px; background: #555; }
+  .room[data-state] .lamp { background: var(--lamp); box-shadow: 0 6px 28px 10px rgb(242 165 65 / .55); }
+  .room .window {
+    position: absolute; top: 22px; right: 8px; width: 30px; height: 34px; border-radius: 4px;
+    border: 3px solid var(--wood-dark); background: linear-gradient(var(--navy), var(--navy-2));
+  }
+  .room .window::after { content: ""; position: absolute; inset: 0 50% 0 auto; border-inline-start: 2px solid var(--wood-dark); }
+
+  .room header { display: flex; gap: .35rem; align-items: center; font-size: .72rem; position: relative; z-index: 1; }
+  .room header .no { font-weight: 700; }
+  .tag { padding: .05rem .4rem; border-radius: 999px; font-size: .68rem; background: rgb(255 255 255 / .6); border: 1px solid rgb(0 0 0 / .08); }
+  .tag.full { background: var(--green-soft); color: var(--green); }
+  .tag.partial { background: var(--yellow-soft); color: #7a5a06; }
+  .tag.problem { background: var(--red-soft); color: var(--red); }
+  .tag.empty { background: #ffffff1a; color: #cfd3da; border-color: #ffffff22; }
+
+  .guests { display: flex; gap: .3rem; justify-content: center; align-items: flex-end; margin-top: auto; padding-top: .4rem; position: relative; z-index: 1; }
+  .guest { margin: 0; display: grid; justify-items: center; gap: 2px; width: 54px; }
+  .guest svg { width: 22px; height: 32px; }
+  .guest figcaption { font-size: .66rem; line-height: 1.1; text-align: center; background: rgb(255 255 255 / .75); border-radius: 4px; padding: 1px 3px; }
+  .guest .badge { position: absolute; translate: 9px -4px; width: 16px; height: 16px; }
+  .guest { position: relative; }
+  .guest.paid-single figcaption { outline: 2px solid var(--red); }
+
+  .beds { display: flex; gap: 4px; justify-content: center; margin-top: 2px; }
+  .beds svg { height: 26px; width: auto; }
+
+  .room .hint { position: relative; margin: .35rem 2.6rem 0 0; width: fit-content; font-size: .62rem; text-align: center; color: var(--red); background: var(--paper); border-radius: 4px; padding: 2px 4px; z-index: 2; }
+  .room.empty-room .beds { opacity: .35; margin-top: auto; }
+  .room.empty-room .guests { display: none; }
+
+  .lobby {
+    position: relative; background: linear-gradient(#f4dfbd, #ecd2a7); border-radius: 6px; padding: .6rem .8rem .5rem;
+    display: grid; grid-template-columns: 1fr auto; gap: .5rem; min-height: 140px;
+  }
+  .lobby h3 { margin: 0; font-size: .95rem; }
+  .lobby p { margin: .1rem 0 .4rem; font-size: .72rem; color: var(--muted); }
+  .waiting { display: flex; gap: .5rem; align-items: flex-end; }
+  .waiting .guest { width: 96px; }
+  .waiting .guest figcaption { background: var(--paper); }
+  .waiting .guest .note { font-size: .6rem; color: var(--green); text-align: center; line-height: 1.1; }
+  .desk { align-self: end; display: grid; justify-items: center; gap: 2px; font-size: .65rem; color: var(--wood-dark); }
+  .desk svg { width: 120px; height: 70px; }
+  .ground { width: min(100%, 860px); height: 18px; background: #4a6b52; border-radius: 0 0 4px 4px; }
+  .door { position: absolute; inset: auto auto 0 50%; translate: -50% 0; width: 46px; height: 60px; border-radius: 23px 23px 0 0; background: var(--wood-dark); box-shadow: inset 0 0 0 4px #8b5634; }
+
+  /* ---------- Side panel ---------- */
+  .panel { border-inline-start: 1px solid var(--line); padding: 1rem; display: grid; gap: 1rem; align-content: start; font-size: .88rem; }
+  .panel h3 { margin: 0 0 .4rem; font-size: 1rem; }
+  .quota { display: grid; gap: .35rem; }
+  .quota div { display: grid; grid-template-columns: 3rem 1fr auto; align-items: center; gap: .5rem; }
+  .quota meter { width: 100%; height: 10px; }
+  .quota small { color: var(--muted); }
+  .staff, .warnings { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .staff li { display: flex; gap: .5rem; align-items: center; }
+  .staff svg { width: 18px; height: 18px; flex: none; }
+  .warnings li { padding: .45rem .55rem; border-radius: 8px; background: var(--red-soft); color: #6d2417; font-size: .8rem; }
+  .warnings li.soft { background: var(--yellow-soft); color: #634a07; }
+  .btn { display: block; width: 100%; text-align: center; padding: .6rem; border-radius: 10px; border: 1px solid var(--line); background: white; font: inherit; color: var(--ink); }
+  .btn.primary { background: var(--green); color: white; border-color: var(--green); }
+  .legend { display: flex; flex-wrap: wrap; gap: .3rem; }
+
+  @container (width < 640px) {
+    .floor { grid-template-columns: repeat(2, 1fr); }
+    .floor::before { display: none; }
+  }
+  @media (width < 900px) {
+    .workspace { grid-template-columns: 1fr; }
+    .panel { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+  }
+
+  /* ---------- Phone list view ---------- */
+  .phones { display: flex; gap: 2.5rem; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  .phone {
+    width: 360px; border-radius: 34px; padding: 12px; background: #1c1a18; box-shadow: 0 18px 40px -18px rgb(43 38 34 / .6);
+  }
+  .phone .screen { border-radius: 24px; overflow: hidden; background: var(--paper); height: 700px; display: flex; flex-direction: column; }
+  .phone .bar { background: var(--navy); color: #e9eef5; padding: .9rem 1rem .8rem; }
+  .phone .bar small { display: block; opacity: .7; font-size: .75rem; }
+  .phone .bar b { font-family: var(--heading); font-weight: normal; font-size: 1.1rem; }
+  .phone .summary { display: flex; gap: .35rem; flex-wrap: wrap; padding: .7rem 1rem; border-bottom: 1px solid var(--line); }
+  .phone .list { overflow: auto; padding: .7rem; display: grid; gap: .55rem; flex: 1; align-content: start; }
+  .card { background: white; border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem; border-inline-start: 5px solid var(--green); }
+  .card.partial { border-inline-start-color: var(--yellow); }
+  .card.problem { border-inline-start-color: var(--red); }
+  .card.staff-card { border-inline-start-color: var(--navy); }
+  .card header { display: flex; align-items: center; gap: .4rem; font-size: .8rem; color: var(--muted); }
+  .card header b { color: var(--ink); font-size: .95rem; }
+  .card header .tag { margin-inline-start: auto; }
+  .card ul { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .15rem; }
+  .card li { display: flex; align-items: center; gap: .4rem; font-size: .92rem; }
+  .card li .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .card li small { color: var(--muted); margin-inline-start: auto; font-size: .72rem; }
+  .card .warn { margin: .35rem 0 0; font-size: .75rem; color: var(--red); }
+  .card.waiting-card { border-inline-start-color: var(--muted); background: #fbf6ee; }
+  .phone .actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .7rem; border-top: 1px solid var(--line); }
+  .phone .actions .btn { font-size: .85rem; padding: .55rem; }
+  .phone-caption { text-align: center; color: var(--muted); font-size: .85rem; margin-top: .6rem; }
+
+  /* ---------- Printed hotel list (A4) ---------- */
+  .paper {
+    width: min(100%, 794px); margin: 0 auto; background: white; padding: 48px 56px; color: #111;
+    box-shadow: 0 18px 40px -18px rgb(43 38 34 / .45); font-size: 12.5px;
+  }
+  .paper .head { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 2px solid var(--navy); padding-bottom: .8rem; margin-bottom: 1rem; }
+  .paper .head h3 { margin: 0; font-size: 22px; color: var(--navy); }
+  .paper .head p { margin: .15rem 0 0; color: #444; }
+  .paper .head .agency { text-align: right; color: var(--navy); }
+  .paper .head .agency b { font-family: var(--heading); font-weight: normal; font-size: 18px; letter-spacing: .06em; }
+  .table-wrapper { overflow: auto; }
+  .paper table { width: 100%; border-collapse: collapse; }
+  .paper caption { text-align: left; font-weight: 700; padding: .2rem 0 .5rem; }
+  .paper th, .paper td { border: 1px solid #cfcfcf; padding: 6px 8px; text-align: left; vertical-align: top; }
+  .paper thead th { background: #eef1f5; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .paper tbody th { font-weight: 600; width: 36px; }
+  .paper td.type { width: 60px; }
+  .paper td.no { width: 80px; color: #888; }
+  .paper tr.staff-row td, .paper tr.staff-row th { background: #f6f8fb; }
+  .paper .totals { display: flex; gap: 1.5rem; margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #ccc; }
+  .paper .foot { margin-top: 1.6rem; color: #555; font-size: 11px; }
+
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: white; }
+    .sketch-nav, #hotel, #phone, .sketch > h2, .sketch > p.lead { display: none; }
+    .sketch { padding: 0; }
+    .paper { box-shadow: none; padding: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Reusable drawings -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="person" viewBox="0 0 24 36">
+    <circle cx="12" cy="7.5" r="6" fill="#f3d2b3"/>
+    <path d="M12 1.5a6 6 0 0 1 6 6c-2-2.5-6-3-12-1a6 6 0 0 1 6-5z" fill="#5a3b2a"/>
+    <path d="M3 34v-9a9 9 0 0 1 18 0v9z" fill="currentColor"/>
+  </symbol>
+  <symbol id="bed-double" viewBox="0 0 100 40">
+    <rect x="2" y="4" width="96" height="16" rx="5" fill="#6e4126"/>
+    <rect x="4" y="14" width="92" height="20" rx="5" fill="#fffaf2"/>
+    <rect x="12" y="11" width="30" height="9" rx="4" fill="#ffffff" stroke="#e6d9c5"/>
+    <rect x="58" y="11" width="30" height="9" rx="4" fill="#ffffff" stroke="#e6d9c5"/>
+    <rect x="4" y="22" width="92" height="12" rx="4" fill="#2f5d46"/>
+    <rect x="6" y="34" width="6" height="5" fill="#6e4126"/><rect x="88" y="34" width="6" height="5" fill="#6e4126"/>
+  </symbol>
+  <symbol id="bed-single" viewBox="0 0 56 40">
+    <rect x="2" y="4" width="52" height="16" rx="5" fill="#6e4126"/>
+    <rect x="4" y="14" width="48" height="20" rx="5" fill="#fffaf2"/>
+    <rect x="12" y="11" width="32" height="9" rx="4" fill="#ffffff" stroke="#e6d9c5"/>
+    <rect x="4" y="22" width="48" height="12" rx="4" fill="#c46a3f"/>
+    <rect x="6" y="34" width="5" height="5" fill="#6e4126"/><rect x="45" y="34" width="5" height="5" fill="#6e4126"/>
+  </symbol>
+  <symbol id="flag" viewBox="0 0 16 16">
+    <circle cx="8" cy="8" r="8" fill="#192d49"/><path d="M5.5 3.5v9" stroke="#fff" stroke-width="1.4"/><path d="M6 4h5l-1.3 1.8L11 7.6H6z" fill="#f2a541"/>
+  </symbol>
+  <symbol id="wheel" viewBox="0 0 16 16">
+    <circle cx="8" cy="8" r="8" fill="#192d49"/><circle cx="8" cy="8" r="4.6" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="8" cy="8" r="1.3" fill="#fff"/><path d="M8 9.3v3.3M6.8 7.4 3.8 6.6M9.2 7.4l3-.8" stroke="#fff" stroke-width="1.2"/>
+  </symbol>
+  <symbol id="star-badge" viewBox="0 0 16 16">
+    <circle cx="8" cy="8" r="8" fill="#192d49"/><path d="m8 3 1.5 3.1 3.4.5-2.5 2.4.6 3.4L8 10.8 5 12.4l.6-3.4L3.1 6.6l3.4-.5z" fill="#f2a541"/>
+  </symbol>
+</svg>
+
+<nav class="sketch-nav" aria-label="Скици">
+  <strong>Скица · Rooming List</strong>
+  <a href="#hotel">1 · Хотел</a>
+  <a href="#phone">2 · Списък на телефон</a>
+  <a href="#print">3 · Лист за хотела</a>
+</nav>
+
+<!-- ======================= 1. HOTEL VIEW ======================= -->
+<section class="sketch" id="hotel">
+  <h2>1 · Изглед „Хотел“</h2>
+  <p class="lead">За компютър и таблет. Хотелът се „строи“ от квотата. Хората чакат във фоайето и се влачат в стаите. Всички имена са измислени.</p>
+
+  <div class="app">
+    <div class="topbar">
+      <span class="brand">Enev Group <small>Стаи</small></span>
+      <span class="trip">Виена и Залцбург · 12–15.03.2027 · 19 души</span>
+      <span class="views" aria-label="Изглед"><span class="on">🏨 Хотел</span><span>📋 Списък</span></span>
+    </div>
+
+    <div class="workspace">
+      <div class="scene">
+        <div class="hotel">
+          <div class="roof"></div>
+          <div class="sign"><b>Hotel Lindenhof</b><span>Виена · 12–14 март</span></div>
+
+          <div class="building">
+            <!-- Floor 3 -->
+            <div class="floor" data-floor="3">
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">301</span><span class="tag">DBL</span><span class="tag full">пълна</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#2f5d46"><svg><use href="#person"/></svg><figcaption>Иван П.</figcaption></figure>
+                  <figure class="guest" style="color:#2f5d46"><svg><use href="#person"/></svg><figcaption>Мария П.</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 100 40"><use href="#bed-double"/></svg></div>
+              </article>
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">302</span><span class="tag">DBL</span><span class="tag full">пълна</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#8a4f7d"><svg><use href="#person"/></svg><figcaption>Георги Д.</figcaption></figure>
+                  <figure class="guest" style="color:#8a4f7d"><svg><use href="#person"/></svg><figcaption>Анна Д.</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 100 40"><use href="#bed-double"/></svg></div>
+              </article>
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">303</span><span class="tag">TWIN</span><span class="tag full">пълна</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#c46a3f"><svg><use href="#person"/></svg><figcaption>Елена Н.</figcaption></figure>
+                  <figure class="guest" style="color:#3d6f9c"><svg><use href="#person"/></svg><figcaption>Росица Д.</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg></div>
+              </article>
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">304</span><span class="tag">SGL</span><span class="tag full">гид</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#192d49"><svg><use href="#person"/></svg><svg class="badge"><use href="#flag"/></svg><figcaption>Стефка (гид)</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg></div>
+              </article>
+            </div>
+
+            <!-- Floor 2 -->
+            <div class="floor" data-floor="2">
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">201</span><span class="tag">TPL</span><span class="tag full">пълна</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#b0833a"><svg><use href="#person"/></svg><figcaption>Петя Г.</figcaption></figure>
+                  <figure class="guest" style="color:#b0833a"><svg><use href="#person"/></svg><figcaption>Калин Г.</figcaption></figure>
+                  <figure class="guest" style="color:#b0833a"><svg><use href="#person"/></svg><figcaption>Ния Г.</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 100 40"><use href="#bed-double"/></svg><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg></div>
+              </article>
+              <article class="room" data-state="partial">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">202</span><span class="tag">TWIN</span><span class="tag partial">1 свободно</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#5f7a3a"><svg><use href="#person"/></svg><figcaption>Даниела К.</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg></div>
+              </article>
+              <article class="room" data-state="problem">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">203</span><span class="tag">DBL</span><span class="tag problem">провери</span></header>
+                <p class="hint">Тодор е платил единична стая</p>
+                <div class="guests">
+                  <figure class="guest paid-single" style="color:#7d5a9c"><svg><use href="#person"/></svg><figcaption>Тодор С.</figcaption></figure>
+                  <figure class="guest" style="color:#3d6f9c"><svg><use href="#person"/></svg><figcaption>Борис Л.</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 100 40"><use href="#bed-double"/></svg></div>
+              </article>
+              <article class="room empty-room">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">204</span><span class="tag empty">SGL</span><span class="tag empty">празна</span></header>
+                <div class="beds"><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg></div>
+              </article>
+            </div>
+
+            <!-- Floor 1 -->
+            <div class="floor" data-floor="1">
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">101</span><span class="tag">SGL</span><span class="tag full">придружител</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#192d49"><svg><use href="#person"/></svg><svg class="badge"><use href="#star-badge"/></svg><figcaption>Радка (придр.)</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg></div>
+              </article>
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">102</span><span class="tag">SGL</span><span class="tag full">шофьор</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#192d49"><svg><use href="#person"/></svg><svg class="badge"><use href="#wheel"/></svg><figcaption>Митко (шоф.)</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 56 40"><use href="#bed-single"/></svg></div>
+              </article>
+              <article class="room" data-state="full">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">103</span><span class="tag">DBL</span><span class="tag full">пълна</span></header>
+                <div class="guests">
+                  <figure class="guest" style="color:#a0453a"><svg><use href="#person"/></svg><figcaption>Николай В.</figcaption></figure>
+                  <figure class="guest" style="color:#a0453a"><svg><use href="#person"/></svg><figcaption>Цвета В.</figcaption></figure>
+                </div>
+                <div class="beds"><svg viewBox="0 0 100 40"><use href="#bed-double"/></svg></div>
+              </article>
+              <article class="room empty-room">
+                <span class="lamp"></span><span class="window"></span>
+                <header><span class="no">104</span><span class="tag empty">DBL</span><span class="tag empty">празна</span></header>
+                <div class="beds"><svg viewBox="0 0 100 40"><use href="#bed-double"/></svg></div>
+              </article>
+            </div>
+
+            <!-- Lobby -->
+            <div class="lobby">
+              <div>
+                <h3>Фоайе</h3>
+                <p>Още не са настанени · влачи ги в стая</p>
+                <div class="waiting">
+                  <figure class="guest" style="color:#4f6f8f"><svg><use href="#person"/></svg><figcaption>Христина М.</figcaption><span class="note">търси съквартирантка</span></figure>
+                  <figure class="guest" style="color:#9c6b3a"><svg><use href="#person"/></svg><figcaption>Велислава Т.</figcaption><span class="note">търси съквартирантка</span></figure>
+                </div>
+              </div>
+              <div class="desk">
+                <svg viewBox="0 0 120 70" aria-hidden="true">
+                  <!-- reception desk with a bell, a plant and a sleeping cat -->
+                  <rect x="10" y="36" width="100" height="30" rx="4" fill="#6e4126"/>
+                  <rect x="6" y="32" width="108" height="7" rx="3" fill="#8b5634"/>
+                  <path d="M28 32a6 6 0 0 1 12 0z" fill="#f2a541"/><rect x="33" y="24" width="2" height="3" fill="#f2a541"/>
+                  <rect x="88" y="20" width="12" height="12" rx="2" fill="#c46a3f"/>
+                  <path d="M94 20c-6-6-8-14-3-16 1 6 2 9 3 16zm0 0c5-7 9-12 12-11-3 5-7 8-12 11z" fill="#2f5d46"/>
+                  <ellipse cx="62" cy="29" rx="11" ry="4" fill="#4a4038"/>
+                  <circle cx="72" cy="26.5" r="3.6" fill="#4a4038"/>
+                  <path d="M69.5 24 70 21l2 2.4zm4 0 .8-3 1.5 2.8z" fill="#4a4038"/>
+                  <path d="M51 30c-4 0-6-3-4-5" stroke="#4a4038" stroke-width="2" fill="none" stroke-linecap="round"/>
+                </svg>
+                <span>рецепция</span>
+              </div>
+              <span class="door"></span>
+            </div>
+          </div>
+        </div>
+        <div class="ground"></div>
+      </div>
+
+      <aside class="panel">
+        <div>
+          <h3>Квота от хотела</h3>
+          <div class="quota">
+            <div><b>DBL</b><meter min="0" max="5" value="4"></meter><small>4 / 5</small></div>
+            <div><b>TWIN</b><meter min="0" max="2" value="2"></meter><small>2 / 2</small></div>
+            <div><b>SGL</b><meter min="0" max="4" value="3"></meter><small>3 / 4</small></div>
+            <div><b>TPL</b><meter min="0" max="1" value="1"></meter><small>1 / 1</small></div>
+          </div>
+        </div>
+        <div>
+          <h3>Персонал</h3>
+          <ul class="staff">
+            <li><svg><use href="#flag"/></svg> Стефка · гид</li>
+            <li><svg><use href="#star-badge"/></svg> Радка · придружител</li>
+            <li><svg><use href="#wheel"/></svg> Митко · шофьор</li>
+          </ul>
+        </div>
+        <div>
+          <h3>За проверка</h3>
+          <ul class="warnings">
+            <li>Тодор С. е платил единична стая, а е в двойна (203).</li>
+            <li class="soft">2 души чакат във фоайето.</li>
+            <li class="soft">В 202 има едно свободно легло.</li>
+          </ul>
+        </div>
+        <div class="legend">
+          <span class="tag full">пълна</span><span class="tag partial">свободно легло</span><span class="tag problem">провери</span><span class="tag" style="background:#3a3f4a;color:#cfd3da">празна</span>
+        </div>
+        <div style="display:grid;gap:.5rem">
+          <button class="btn primary" type="button">Разпредели автоматично</button>
+          <button class="btn" type="button">Принтирай за хотела</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 2. PHONE LIST VIEW ======================= -->
+<section class="sketch" id="phone">
+  <h2>2 · Изглед „Списък“ на телефон</h2>
+  <p class="lead">Същите данни като в хотела, но подредени за малък екран. Персоналът е най-горе, проблемите се виждат веднага.</p>
+
+  <div class="phones">
+    <div>
+      <div class="phone">
+        <div class="screen">
+          <div class="bar"><small>Hotel Lindenhof · 12–14 март</small><b>Виена и Залцбург</b></div>
+          <div class="summary">
+            <span class="tag full">17 настанени</span><span class="tag partial">2 чакат</span><span class="tag problem">1 за проверка</span>
+          </div>
+          <div class="list">
+            <article class="card staff-card">
+              <header><b>Персонал</b><span class="tag">3 × SGL</span></header>
+              <ul>
+                <li><svg width="16" height="16"><use href="#flag"/></svg> Стефка <small>гид · 304</small></li>
+                <li><svg width="16" height="16"><use href="#star-badge"/></svg> Радка <small>придружител · 101</small></li>
+                <li><svg width="16" height="16"><use href="#wheel"/></svg> Митко <small>шофьор · 102</small></li>
+              </ul>
+            </article>
+            <article class="card waiting-card">
+              <header><b>Фоайе</b><span class="tag partial">2 чакат</span></header>
+              <ul>
+                <li><span class="dot" style="background:#4f6f8f"></span> Христина Маринова <small>търси съквартирантка</small></li>
+                <li><span class="dot" style="background:#9c6b3a"></span> Велислава Тодорова <small>търси съквартирантка</small></li>
+              </ul>
+            </article>
+            <article class="card problem">
+              <header><b>203</b> DBL<span class="tag problem">провери</span></header>
+              <ul>
+                <li><span class="dot" style="background:#7d5a9c"></span> Тодор Стоянов <small>платил SGL</small></li>
+                <li><span class="dot" style="background:#3d6f9c"></span> Борис Лазаров</li>
+              </ul>
+              <p class="warn">Тодор е платил единична стая.</p>
+            </article>
+            <article class="card partial">
+              <header><b>202</b> TWIN<span class="tag partial">1 свободно</span></header>
+              <ul><li><span class="dot" style="background:#5f7a3a"></span> Даниела Костова</li></ul>
+            </article>
+            <article class="card">
+              <header><b>301</b> DBL<span class="tag full">пълна</span></header>
+              <ul>
+                <li><span class="dot" style="background:#2f5d46"></span> Иван Петров</li>
+                <li><span class="dot" style="background:#2f5d46"></span> Мария Петрова <small>годишнина 🎉</small></li>
+              </ul>
+            </article>
+            <article class="card">
+              <header><b>201</b> TPL<span class="tag full">пълна</span></header>
+              <ul>
+                <li><span class="dot" style="background:#b0833a"></span> Петя Георгиева</li>
+                <li><span class="dot" style="background:#b0833a"></span> Калин Георгиев</li>
+                <li><span class="dot" style="background:#b0833a"></span> Ния Георгиева <small>дете, 9 г.</small></li>
+              </ul>
+            </article>
+          </div>
+          <div class="actions">
+            <button class="btn" type="button">🏨 Хотел</button>
+            <button class="btn primary" type="button">Принтирай</button>
+          </div>
+        </div>
+      </div>
+      <p class="phone-caption">Докосваш човек → „Премести в…“ → избираш стая</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 3. PRINTED HOTEL LIST ======================= -->
+<section class="sketch" id="print">
+  <h2>3 · Лист за хотела (A4)</h2>
+  <p class="lead">Това се изпраща на хотела: имената на латиница като в паспорта, без телефони и ЕГН. Ако натиснеш Ctrl+P на тази страница, ще се принтира само този лист.</p>
+
+  <div class="paper">
+    <div class="head">
+      <div>
+        <h3>Rooming list · Hotel Lindenhof</h3>
+        <p>Check-in 12.03.2027 · Check-out 14.03.2027 · 2 nights</p>
+        <p>Group: Vienna &amp; Salzburg · 19 guests · 11 rooms</p>
+      </div>
+      <div class="agency">
+        <b>ENEV GROUP</b>
+        <p>Tour leader: Stefka · +359 …</p>
+      </div>
+    </div>
+
+    <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="rl-caption">
+      <table>
+        <caption id="rl-caption">Rooms</caption>
+        <thead>
+          <tr><th>#</th><th>Type</th><th>Guests</th><th>Notes</th><th>Room no.</th></tr>
+        </thead>
+        <tbody>
+          <tr class="staff-row"><th>1</th><td class="type">SGL</td><td>STEFKA IVANOVA (tour leader)</td><td></td><td class="no">304</td></tr>
+          <tr class="staff-row"><th>2</th><td class="type">SGL</td><td>RADKA KOSTADINOVA (escort)</td><td></td><td class="no">101</td></tr>
+          <tr class="staff-row"><th>3</th><td class="type">SGL</td><td>DIMITAR KOLEV (driver)</td><td></td><td class="no">102</td></tr>
+          <tr><th>4</th><td class="type">DBL</td><td>IVAN PETROV<br>MARIA PETROVA</td><td>Anniversary</td><td class="no">301</td></tr>
+          <tr><th>5</th><td class="type">DBL</td><td>GEORGI DIMOV<br>ANNA DIMOVA</td><td></td><td class="no">302</td></tr>
+          <tr><th>6</th><td class="type">DBL</td><td>NIKOLAY VASILEV<br>TSVETA VASILEVA</td><td>Low floor, please</td><td class="no">103</td></tr>
+          <tr><th>7</th><td class="type">DBL</td><td>TODOR STOYANOV<br>BORIS LAZAROV</td><td></td><td class="no">203</td></tr>
+          <tr><th>8</th><td class="type">TWIN</td><td>ELENA NIKOLOVA<br>ROSITSA DIMOVA</td><td></td><td class="no">303</td></tr>
+          <tr><th>9</th><td class="type">TWIN</td><td>DANIELA KOSTOVA<br>HRISTINA MARINOVA</td><td></td><td class="no">202</td></tr>
+          <tr><th>10</th><td class="type">TPL</td><td>PETYA GEORGIEVA<br>KALIN GEORGIEV<br>NIYA GEORGIEVA</td><td>Child, 9 y.</td><td class="no">201</td></tr>
+          <tr><th>11</th><td class="type">SGL</td><td>VELISLAVA TODOROVA</td><td>Vegetarian</td><td class="no"></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="totals">
+      <span><b>SGL</b> 4</span><span><b>DBL</b> 4</span><span><b>TWIN</b> 2</span><span><b>TPL</b> 1</span><span><b>Guests</b> 19</span>
+    </div>
+    <p class="foot">Printed 19.12.2026 · Enev Group · Room numbers in grey are filled in at check-in.</p>
+  </div>
+</section>
+
+</body>
+</html>
