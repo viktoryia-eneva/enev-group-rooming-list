@@ -62,15 +62,28 @@
   .plate.empty .no { color: var(--brass); }
   .plate.hover { box-shadow: 0 10px 26px -6px rgb(0 0 0 / .8), inset 0 0 0 2px var(--brass); }
 
-  .sign { text-align: center; opacity: 0; transition: opacity 1.2s ease; }
+  .sign { text-align: center; opacity: 0; }
   .sign.show { opacity: 1; }
+  /* The name writes itself letter by letter, each one catching the light */
+  .sign h1 span { display: inline-block; opacity: 0; white-space: pre; }
+  .sign.show h1 span { animation: letter-in .7s cubic-bezier(.2, .8, .2, 1) calc(var(--i) * 55ms) forwards; }
+  .sign p { opacity: 0; transition: opacity .8s ease 1s; }
+  .sign.show p { opacity: 1; }
+  @keyframes letter-in {
+    0% { opacity: 0; translate: 0 .5em; filter: blur(4px); color: #c9973f; text-shadow: 0 0 18px rgb(240 178 74 / .9); }
+    60% { opacity: 1; filter: blur(0); color: #c9973f; text-shadow: 0 0 14px rgb(240 178 74 / .7); }
+    100% { opacity: 1; translate: 0 0; color: var(--navy); text-shadow: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sign.show h1 span { animation: none; opacity: 1; }
+  }
   .sign h1 { margin: 0; font-size: 28px; letter-spacing: .24em; text-transform: uppercase; color: var(--navy); white-space: nowrap; }
   .sign p { margin: .25rem 0 0; font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: #9a7434; }
 
   /* Floating panel */
   .panel {
     position: fixed; z-index: 2; top: 1rem; right: 1rem; width: 300px; max-height: calc(100% - 2rem); overflow: auto;
-    display: grid; gap: 1.1rem; padding: 1.2rem; border-radius: 18px; color: var(--ink);
+    padding: 1.2rem; border-radius: 18px; color: var(--ink);
     background: rgb(255 252 246 / .9); border: 1px solid rgb(154 116 52 / .2);
     box-shadow: 0 30px 60px -34px rgb(60 40 20 / .45);
   }
@@ -98,9 +111,36 @@
   .note { margin: 0; font-size: .72rem; color: #85776a; line-height: 1.45; }
   .loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--navy); font-family: var(--heading); letter-spacing: .2em; text-transform: uppercase; font-size: .9rem; }
 
+  .panel-body { display: grid; gap: 1.1rem; }
+  /* On a computer the panel is always open; the summary bar is only for phones */
+  .panel summary { display: none; }
+
+  /* Phone: the hotel gets the screen above a slim bar; the bar opens into a sheet */
+  :root { --sheet-bar: 3.6rem; }
   @media (width < 760px) {
-    .panel { inset: auto .6rem .6rem .6rem; width: auto; max-height: 42%; }
+    #stage { inset: 0 0 var(--sheet-bar) 0; }
+    .topbar { padding: .8rem 1rem; }
     .trip { display: none; }
+    .panel {
+      inset: auto 0 0 0; width: auto; max-height: 75%; padding: 0;
+      border-radius: 18px 18px 0 0; border-width: 1px 0 0;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .panel summary {
+      display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+      min-height: var(--sheet-bar); padding: 0 1.1rem; cursor: pointer; list-style: none;
+      font-family: var(--heading); font-size: 1.02rem; color: var(--navy);
+    }
+    .panel summary::-webkit-details-marker { display: none; }
+    .panel summary::after { content: "▴"; color: #9a7434; font-size: .9rem; transition: rotate .2s ease; }
+    .panel[open] summary::after { rotate: 180deg; }
+    .summary-stats { margin-inline-start: auto; font-family: var(--body); font-size: .8rem; color: #7a6a55; white-space: nowrap; }
+    .panel-body { padding: .2rem 1.1rem 1.2rem; }
+    /* Small screen: plates show the room number only; a tap opens the names */
+    .plate:not(.hover) .name { display: none; }
+    .plate { padding: .12rem .45rem; font-size: 10.5px; }
+    .sign h1 { font-size: 19px; letter-spacing: .16em; }
+    .sign p { font-size: 9.5px; letter-spacing: .24em; }
   }
 </style>
 </head>
@@ -114,7 +154,9 @@
   <span class="trip">Виена и Залцбург · 12–15.03.2027</span>
 </header>
 
-<aside class="panel">
+<details class="panel" id="panel" open>
+  <summary><span>Квота и проверка</span><span class="summary-stats" id="summary-stats"></span></summary>
+  <div class="panel-body">
   <form id="quota-form">
     <h3>Квота от хотела</h3>
     <div class="quota">
@@ -135,7 +177,8 @@
     <div class="alerts" id="alerts"></div>
   </div>
   <p class="note">Завърти сградата с мишката или с пръст. Стаите са от твоя Blender файл. Всички имена са измислени.</p>
-</aside>
+  </div>
+</details>
 
 <div hidden>
   <div class="sign" id="sign"><h1>Hotel Lindenhof</h1><p>Виена · 12 – 14 март</p></div>
@@ -236,7 +279,7 @@
   controls.minAzimuthAngle = -0.75; controls.maxAzimuthAngle = 0.95;
   controls.minPolarAngle = 0.85; controls.maxPolarAngle = 1.5;
   let lastTouch = 0;
-  controls.addEventListener('start', () => { lastTouch = Infinity; });
+  controls.addEventListener('start', () => { lastTouch = Infinity; if (intro) endIntro(false); });
   controls.addEventListener('end', () => { lastTouch = performance.now(); });
 
   // Studio lights, after the Blender file: warm softbox key, soft front fill, cool rim
@@ -354,16 +397,16 @@
     full.append(el('span', 'no', room.type));
     if (!g.length) {
       plate.classList.add('empty'); dot.style.background = 'transparent';
-      line.append('свободна');
+      line.append(el('span', 'name', 'свободна'));
       full.append(el('span', 'who', `Празна ${room.type}`));
     } else if (g[0].role) {
       dot.style.background = 'var(--brass)';
-      line.append(`${g[0].name.split(' ')[0]} · ${g[0].role.toLowerCase()}`);
+      line.append(el('span', 'name', `${g[0].name.split(' ')[0]} · ${g[0].role.toLowerCase()}`));
       full.append(el('span', 'who', `${g[0].name} · ${g[0].role.toLowerCase()}`));
     } else {
       dot.style.background = g[0].color;
       const sameFamily = g.every(p => p.family && p.family === g[0].family);
-      line.append(sameFamily ? g[0].family : g.map(p => `${p.short.split(' ')[0]} ${p.name.split(' ')[1]?.[0] ?? ''}.`).join(' · '));
+      line.append(el('span', 'name', sameFamily ? g[0].family : g.map(p => `${p.short.split(' ')[0]} ${p.name.split(' ')[1]?.[0] ?? ''}.`).join(' · ')));
       for (const p of g) full.append(el('span', 'who', p.name));
       const paid = g.find(p => p.paidSingle);
       if (paid && g.length > 1) { plate.classList.add('problem'); full.append(el('span', 'msg', `${paid.short.split(' ')[0]} е платил единична стая`)); }
@@ -378,7 +421,7 @@
     labels.domElement.querySelectorAll('.plate').forEach(n => n.remove());
     const { rooms, waiting } = assign(quota);
     const count = rooms.length;
-    const cols = count <= 4 ? 1 : count <= 10 ? 2 : 3;
+    const cols = colsFor(count);
     const floors = Math.max(1, Math.ceil(count / cols));
 
     const base = tplBase.clone(true);
@@ -391,22 +434,24 @@
     const ground = GROUND[cols].map((type, c) => {
       const room = makeRoom(type);
       room.to = new THREE.Vector3(colX(c), 0, 0);
-      room.from = new THREE.Vector3(colX(c) + (c % 2 ? 3.9 : -3.9), 4.5, 0);
-      room.start = c * 0.32;
+      room.from = new THREE.Vector3(colX(c) + (c % 2 ? 1.4 : -1.4), 6.5, 0);
+      room.tilt = c % 2 ? -0.15 : 0.15;
+      room.start = 0.3 + c * 0.38;
       room.lit = true;
       room.lampScale = type === 'LOBBY' ? 0.25 : 0.6;   // marble and pendants are bright already
       room.plate = type === 'LOBBY' ? lobbyPlate(waiting) : null;
       return room;
     });
-    const roomStart = ground.length * 0.32;
+    const roomStart = 0.3 + ground.length * 0.38 + 0.2;
 
     const roomsBuilt = rooms.map((data, i) => {
       const f = Math.floor(i / cols), c = i % cols;
       const room = makeRoom(data.type, WALLS[(i * 7 + 3) % WALLS.length]);
       const x = colX(c), y = (f + 1) * ROOM_H;
       room.to = new THREE.Vector3(x, y, 0);
-      room.from = new THREE.Vector3(x + (i % 2 ? -3.9 : 3.9), y + 4.5, 0);
-      room.start = roomStart + i * 0.32;
+      room.from = new THREE.Vector3(x + (i % 2 ? -1.4 : 1.4), y + 6.5, 0);
+      room.tilt = i % 2 ? 0.15 : -0.15;
+      room.start = roomStart + i * 0.28;
       room.lit = data.guests.length > 0;
       room.plate = plateFor(data, `${f + 1}0${c + 1}`);
       return room;
@@ -419,8 +464,8 @@
       const group = tplRoof.clone(true);
       group.traverse(o => { if (o.isMesh) o.castShadow = true; });
       return { group, glow: [], inside: [], lamp: { intensity: 0 }, plate: null, lit: false,
-        to: top.to.clone(), from: top.to.clone().add(new THREE.Vector3(0, 4, 0)),
-        start: roomStart + rooms.length * 0.32 + 0.3 + c * 0.25 };
+        to: top.to.clone(), from: top.to.clone().add(new THREE.Vector3(0, 5, 0)),
+        start: roomStart + rooms.length * 0.28 + 0.4 + c * 0.22 };
     });
 
     built = [...ground, ...roomsBuilt, ...roofs];
@@ -435,6 +480,7 @@
       room.group.position.copy(reduceMotion ? room.to : room.from);
       room.group.userData.room = room;
       hotel.add(room.group);
+      addRipple(room);
     }
 
     const top = (floors + 1) * ROOM_H;
@@ -447,54 +493,148 @@
     // Frame the finished building
     frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 3.0, 2));
     fitCamera();
+    intro = !reduceMotion;
+    introK = 0;
     buildStart = performance.now() / 1000;
     renderPanel(rooms, waiting, floors);
   }
+
+  // The finished building's framing; the build intro flies the camera towards it
+  const finalView = { target: new THREE.Vector3(), h: 1 };
+  const phone = () => innerWidth < 760;
+  // Rooms per floor: a phone held upright gets a taller, narrower hotel
+  const colsFor = (count) => count <= 4 ? 1 : (count <= 10 || phone()) ? 2 : 3;
 
   function fitCamera() {
     const center = frameBox.getCenter(new THREE.Vector3());
     const size = frameBox.getSize(new THREE.Vector3());
     const aspect = stage.clientWidth / stage.clientHeight;
-    const panelSpace = innerWidth >= 760 ? 1.35 : 1;                // keep the building clear of the panel
-    const h = Math.max(size.y * 1.3, (size.x * 1.5 * panelSpace) / aspect) / 2;
+    // On a computer leave room for the panel on the right; on a phone the stage
+    // already ends above the bottom bar, so the hotel may fill it
+    const h = phone()
+      ? Math.max(size.y * 1.12, (size.x * 1.1) / aspect) / 2
+      : Math.max(size.y * 1.3, (size.x * 1.5 * 1.35) / aspect) / 2;
     camera.left = -h * aspect; camera.right = h * aspect; camera.top = h; camera.bottom = -h;
     camera.updateProjectionMatrix();
     controls.target.copy(center);
-    if (innerWidth >= 760) controls.target.x += (h * aspect) * 0.22;  // building sits left of centre
-    if (innerWidth < 760) controls.target.y -= h * 0.35;              // and above the panel on phones
+    if (!phone()) controls.target.x += (h * aspect) * 0.22;  // building sits left of centre
+    else controls.target.y += h * 0.05;                       // a little air under the top bar
+    finalView.target.copy(controls.target);
+    finalView.h = h;
     camera.position.copy(controls.target).addScaledVector(VIEW_DIR, 60);
     camera.zoom = 1;
+    camera.updateProjectionMatrix();
     controls.update();
     key.target.position.copy(center);
   }
 
-  // ---- Animation, after the Blender keyframes: swoop in from the side, grow, settle ----
-  const DURATION = 1.0, ease = (t) => 1 - Math.pow(1 - t, 3);
+  // ---- The build ----
+  // Each module falls in (gravity), lands with a squash and a gold ripple, then its
+  // lights flicker on. The camera starts close at the ground floor, rises with the
+  // building and swings round to the front; the sign writes itself last.
+  const DROP = 0.7, SETTLE = 0.45, LIGHTS = 0.7;
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const ringGeometry = new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2);
+  const FLICKER = [0.7, 0.05, 0.9, 0.15, 0.55, 1];
+  let intro = true, introK = 0, lastFrame = 0;
+  const introTarget = new THREE.Vector3(), viewDir = new THREE.Vector3();
+
+  function addRipple(room) {
+    const ring = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({
+      color: 0xe8b866, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    ring.position.copy(room.to).add(new THREE.Vector3(0, 0.3, 0));
+    ring.visible = false;
+    hotel.add(ring);
+    room.ring = ring;
+  }
+
+  function placeRoom(r, t) {
+    const since = t - r.start;
+    if (reduceMotion || since >= DROP + SETTLE) {
+      r.group.position.copy(r.to);
+      r.group.scale.setScalar(1);
+      r.group.rotation.z = 0;
+    } else if (since < DROP) {
+      const p = clamp01(since / DROP);
+      const fall = p * p;                                 // speeding up, like a real drop
+      r.group.position.lerpVectors(r.from, r.to, fall);
+      r.group.scale.setScalar(p <= 0 ? 0 : Math.min(1, 0.35 + p * 1.6));
+      r.group.rotation.z = (r.tilt ?? 0) * (1 - fall);
+    } else {
+      const u = (since - DROP) / SETTLE;                  // the landing: squash, then spring back
+      const wobble = Math.exp(-5 * u) * Math.cos(13 * u);
+      r.group.position.copy(r.to);
+      r.group.rotation.z = 0;
+      r.group.scale.set(1 + 0.05 * wobble, 1 - 0.1 * wobble, 1 + 0.05 * wobble);
+    }
+    if (r.ring) {
+      const u = (t - r.start - DROP) / 0.8;
+      r.ring.visible = !reduceMotion && u > 0 && u < 1;
+      if (r.ring.visible) {
+        const grow = 1 + u * 0.9;
+        r.ring.scale.set(ROOM_W * 0.55 * grow, 1, 2.1 * grow);
+        r.ring.material.opacity = 0.75 * (1 - u) * (1 - u);
+      }
+    }
+    if (r.hover) r.group.position.y += 0.12;
+  }
+
+  function lightLevel(r, t) {
+    if (reduceMotion) return 1;
+    const u = (t - r.start - DROP - 0.1) / LIGHTS;
+    if (u <= 0) return 0;
+    if (u >= 1) return 1;
+    return u < 0.6 ? FLICKER[Math.floor((u / 0.6) * FLICKER.length)] : 1;   // the bulb catches, then holds
+  }
+
+  function flyCamera(t, dt, allLanded) {
+    // How far up the building has come: 0 = ground floor only, 1 = the roof is on
+    let landedTop = 0, top = 0;
+    for (const r of built) {
+      top = Math.max(top, r.to.y);
+      if (t - r.start >= DROP) landedTop = Math.max(landedTop, r.to.y);
+    }
+    const goal = allLanded ? 1 : (top ? landedTop / top : 1) * 0.9;
+    introK += (goal - introK) * Math.min(1, dt * 1.8);
+    const k = introK;
+    const h = finalView.h * (0.5 + 0.5 * k);
+    camera.zoom = finalView.h / h;
+    camera.updateProjectionMatrix();
+    // Look at the growing top, ending on the finished framing
+    introTarget.copy(finalView.target);
+    introTarget.y = THREE.MathUtils.lerp(frameBox.min.y + h * 0.85, finalView.target.y, k);
+    introTarget.x = THREE.MathUtils.lerp(frameBox.getCenter(tmp).x, finalView.target.x, k);
+    controls.target.copy(introTarget);
+    // Swing from the left side round to the front
+    viewDir.copy(VIEW_DIR).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -0.55 * (1 - k));
+    camera.position.copy(introTarget).addScaledVector(viewDir, 60);
+    if (allLanded && k > 0.995) endIntro(false);
+  }
+
+  function endIntro(snap) {
+    intro = false;
+    if (snap) fitCamera();
+  }
+
   const tmp = new THREE.Vector3();
   function animate(now) {
     const t = now / 1000 - buildStart;
-    let allDone = true;
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    let allLanded = true, allLit = true;
     for (const r of built) {
-      const p = reduceMotion ? 1 : Math.min(1, Math.max(0, (t - r.start) / DURATION));
-      if (p < 1) allDone = false;
-      const mid = tmp.copy(r.from).sub(r.to).multiplyScalar(0.55).add(r.to);
-      if (p < 0.33) {
-        const q = ease(p / 0.33);
-        r.group.scale.setScalar(q);
-        r.group.position.lerpVectors(r.from, mid, q);
-      } else {
-        const q = ease((p - 0.33) / 0.67);
-        r.group.scale.setScalar(1);
-        r.group.position.lerpVectors(mid, r.to, q);
-      }
-      if (r.hover) r.group.position.y += 0.12;
-      const lightT = reduceMotion ? 1 : Math.min(1, Math.max(0, (t - r.start - DURATION) / 0.6));
-      setLight(r, r.lit ? lightT : 0);
-      if (lightT > 0.4) r.plate?.classList.add('show');
+      if (t - r.start < DROP + SETTLE) allLanded = false;
+      placeRoom(r, t);
+      const level = lightLevel(r, t);
+      if (level < 1) allLit = false;
+      setLight(r, r.lit ? level : 0);
+      if (level > 0.5) r.plate?.classList.add('show');
     }
-    if (allDone || reduceMotion) document.getElementById('sign').classList.add('show');
+    if ((allLanded && allLit) || reduceMotion) document.getElementById('sign').classList.add('show');
+    if (intro && !reduceMotion) flyCamera(t, dt, allLanded);
     // When nobody touches it, the building sways slowly from side to side
-    controls.autoRotate = allDone && !reduceMotion && now - lastTouch > 4000;
+    controls.autoRotate = !intro && allLanded && !reduceMotion && now - lastTouch > 4000;
     controls.autoRotateSpeed = 0.5 * Math.sin(now / 6000);
     controls.update();
     composer.render();
@@ -504,7 +644,10 @@
 
   // ---- Hover: lift the room under the pointer ----
   const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
-  renderer.domElement.addEventListener('pointermove', (e) => {
+  // Mouse: the room under the pointer. Touch: the room you tap (tap elsewhere to close).
+  renderer.domElement.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pick(e); });
+  renderer.domElement.addEventListener('click', pick);
+  function pick(e) {
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(pointer, camera);
@@ -516,7 +659,7 @@
       r.hover = on && !!r.plate;
       r.plate?.classList.toggle('hover', on);
     }
-  });
+  }
 
   function resize() {
     renderer.setSize(stage.clientWidth, stage.clientHeight);
@@ -530,6 +673,8 @@
   // ---- Panel ----
   function renderPanel(rooms, waiting, floors) {
     const guests = BOOKINGS.reduce((s, b) => s + b.names.length, 0);
+    document.getElementById('summary-stats').textContent =
+      `${rooms.length} стаи · ${waiting.length ? `${waiting.length} чакат` : 'всички са настанени'}`;
     document.getElementById('stats').replaceChildren(...[`${rooms.length} стаи`, `${floors} етажа`, `${guests} гости + ${STAFF.length} персонал`].map(t => el('span', null, t)));
     const lobby = document.getElementById('lobby');
     lobby.replaceChildren(...(waiting.length ? waiting.map(p => {
@@ -539,7 +684,7 @@
     }) : [el('span', 'note', 'Всички са настанени. 🌙')]));
     const problems = [], partial = [], empty = [];
     rooms.forEach((r, i) => {
-      const cols = rooms.length <= 4 ? 1 : rooms.length <= 10 ? 2 : 3;
+      const cols = colsFor(rooms.length);
       const no = `${Math.floor(i / cols) + 1}0${(i % cols) + 1}`;
       const paid = r.guests.find(p => p.paidSingle);
       if (!r.guests.length) empty.push(no);
@@ -558,6 +703,20 @@
   const form = document.getElementById('quota-form');
   const readQuota = () => Object.fromEntries(TYPES.map(k => [k, Math.max(0, Math.min(12, Number(form.elements[k].value) || 0))]));
   form.addEventListener('submit', (e) => { e.preventDefault(); build(readQuota()); });
+
+  // The sign's letters, one span each, for the write-in animation
+  const signTitle = document.querySelector('#sign h1');
+  signTitle.replaceChildren(...[...signTitle.textContent].map((ch, i) => {
+    const span = el('span', null, ch);
+    span.style.setProperty('--i', i);
+    return span;
+  }));
+
+  // On a phone the panel starts folded into the bottom bar, so the whole hotel shows.
+  // Building from the sheet folds it again to watch the build.
+  const panel = document.getElementById('panel');
+  if (phone()) panel.open = false;
+  form.addEventListener('submit', () => { if (phone()) panel.open = false; });
 
   resize();
   build(readQuota());
