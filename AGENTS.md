@@ -15,6 +15,7 @@ Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch 
 | `backend/database.py` | The `rooming` schema and idempotent migrations; never touches Management's tables |
 | `backend/management_client.py` | The only place that talks to Management (its read-only door, `X-API-Key`) |
 | `backend/auth.py` | Same as Management's: shared password (Argon2), JWT, login rate limit |
+| `backend/setup_db.py` | Creates the `rooming_app` login role: owns only the `rooming` schema, cannot read Management's tables (test first, then `--real` with `ENEV_REAL_ADMIN_URL` given only for that run) |
 | `backend/backup_db.py` | Daily JSON backup of the rooming tables |
 | `backend/setup_secrets.py` | Creates `backend/local-secrets.txt` from Management's (never printed) |
 | `backend/local-secrets.txt`, `backend/backups/` | Secrets and client data – git-ignored, never read aloud or commit |
@@ -25,7 +26,7 @@ Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch 
 - Run the API: `start.bat` (API on :8002, docs at /docs). Management must run too (its `start.bat`, :8001).
 - Run the frontend: `cd frontend; npm run dev` (:5174, talks to :8002). Before finishing a frontend change: `npm run lint` and `npm run build`.
 - Before finishing a backend change: `cd backend; .venv\Scripts\python -m pytest -q tests`. The tests use the TEST database (`ENEV_TEST_DATABASE_URL`) in the `rooming_pytest` schema and a fake Management; they never call the real one. Add a test for every new rule.
-- The first run against the real database creates the `rooming` schema there: ask the owner before that.
+- The real database is a separate Supabase project from the TEST one (on this computer Management's `ENEV_DATABASE_URL` is the TEST project). The app logs in as `rooming_app` (`setup_db.py`); never point it at the real project as `postgres`. Ask the owner before any change to the real database.
 
 ## Project rules
 - Enev Group Management is the source of truth for trips, bookings and passengers. Never copy them by hand and never write to Management's tables from here.
