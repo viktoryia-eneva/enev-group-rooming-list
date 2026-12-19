@@ -15,6 +15,15 @@ export function formatRange(from, to) {
   return `${formatDate(from)} – ${formatDate(to)}`
 }
 
+/* "SGL 1", "DBL 2" … or the hotel's room number when it is known. */
+export function roomNames(rooms) {
+  const counters = {}
+  return Object.fromEntries(rooms.map((room) => {
+    counters[room.room_type] = (counters[room.room_type] ?? 0) + 1
+    return [room.id, room.number ? `${room.room_type} №${room.number}` : `${room.room_type} ${counters[room.room_type]}`]
+  }))
+}
+
 export function todayIso() {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`

@@ -93,7 +93,9 @@ The three lists come from one table built on the server (`backend/exports.py`): 
 
 ---
 
-## Step 5 – The 3D hotel view
+## Step 5 – The 3D hotel view ✅ built (first version)
+
+A "List / 3D hotel" switch on the hotel's page (`frontend/src/hotel3d/`). The building is made from the stay's rooms with the Blender modules (`frontend/public/models/`, three.js 0.187 loaded only when the view opens). People move by dragging a chip from the lobby or a room onto a room, or by tapping the chip and then the room; a booking moves together; dragging onto the lobby takes them out. "Suggest rooming" is there too. Every move uses the list's API. Checked in the browser on made-up data. Still open: compressing the models (~10 MB) and lighter lighting for phones (before release), and the owner doing one real trip fully in this view.
 
 Agreed look: `design/hotel-3d.html` (run `node design/serve.mjs`). Real 3D with Three.js; the room modules come from the owner's Blender file `design/blender/ENE-Vallery-Hotel.blend`, exported by `design/blender/export_rooms.py` to `design/models/*.glb` (SGL and TPL are derived from DBL and TWIN).
 

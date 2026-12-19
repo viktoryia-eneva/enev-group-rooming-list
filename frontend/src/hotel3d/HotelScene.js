@@ -1,0 +1,542 @@
+/* The symbolic 3D hotel of one stay (agreed look: design/hotel-3d.html).
+   It is built from the stay's rooms, never from a real hotel's layout:
+   a gold-lit base, a ground floor (reception, bar, lounge), 1-3 rooms per
+   floor, a roof terrace on every column and the hotel's name above.
+   Occupied rooms are lit, empty rooms stay dark. The room modules come from
+   the owner's Blender file (design/blender → public/models/*.glb).
+
+   Plain three.js, no React: HotelView.jsx owns one HotelScene and hands it
+   the rooming (the same data the list shows) after every change. */
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
+
+const ROOM_W = 5.42
+const ROOM_H = 2.34
+const BASE_W = 5.8
+const STUDIO = 0xefe8dc
+const VIEW_DIR = new THREE.Vector3(3.7, 8.5, 19).normalize()   // the camera angle from the Blender file
+const NAMES = ['sgl', 'dbl', 'twin', 'tpl', 'lobby', 'bar', 'lounge', 'base', 'roof']
+const GROUND = { 1: ['LOBBY'], 2: ['LOBBY', 'BAR'], 3: ['BAR', 'LOBBY', 'LOUNGE'] }
+const WALLS = [null, '#cdd5c3', '#ead0c0', '#cbd5df', '#ecd9b0', '#dcc9d6']
+const GLOW = /Luminous shade|City gold|City lights/
+const SHELL = /Midnight navy|Navy trim|Blue hour glazing/       // the building itself never dims
+const DROP = 0.7
+const SETTLE = 0.45
+const LIGHTS = 0.7
+const FLICKER = [0.7, 0.05, 0.9, 0.15, 0.55, 1]
+const clamp01 = (v) => Math.min(1, Math.max(0, v))
+
+/* The models are big: load them once for the whole app. */
+let templatesPromise = null
+function loadTemplates() {
+  if (!templatesPromise) {
+    const loader = new GLTFLoader()
+    templatesPromise = Promise.all(NAMES.map((n) => loader.loadAsync(`/models/${n}.glb`).then((g) => g.scene)))
+      .then((scenes) => {
+        const templates = Object.fromEntries(scenes.map((s, i) => [NAMES[i].toUpperCase(), s]))
+        for (const t of Object.values(templates)) {          // our own lights replace the exported ones
+          const drop = []
+          t.traverse((o) => { if (o.isLight) drop.push(o) })
+          drop.forEach((o) => o.removeFromParent())
+        }
+        return templates
+      })
+      .catch((error) => {
+        templatesPromise = null
+        throw error
+      })
+  }
+  return templatesPromise
+}
+
+export const isPhone = () => innerWidth < 760
+
+/* Rooms per floor: a phone held upright gets a taller, narrower hotel */
+const colsFor = (count) => (count <= 4 ? 1 : (count <= 10 || isPhone()) ? 2 : 3)
+
+export class HotelScene {
+  /* stage: the element to fill. makePlate(room) -> HTMLElement for a room's plate.
+     makeLobbyPlate() -> HTMLElement for the reception. */
+  constructor(stage, { makePlate, makeLobbyPlate, onPick }) {
+    this.stage = stage
+    this.makePlate = makePlate
+    this.makeLobbyPlate = makeLobbyPlate
+    this.onPick = onPick
+    this.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.built = []
+    this.byId = new Map()
+    this.layoutKey = ''
+    this.intro = false
+    this.introK = 0
+    this.lastTouch = 0
+    this.lastFrame = 0
+    this.buildStart = 0
+    this.frameBox = new THREE.Box3()
+    this.finalView = { target: new THREE.Vector3(), h: 1 }
+    this.disposed = false
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.NeutralToneMapping
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    stage.append(renderer.domElement)
+    this.renderer = renderer
+
+    const labels = new CSS2DRenderer()
+    labels.domElement.className = 'hotel-labels'
+    stage.append(labels.domElement)
+    this.labels = labels
+
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color(STUDIO)
+    this.pmrem = new THREE.PMREMGenerator(renderer)
+    scene.environment = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environmentIntensity = 0.4
+    this.scene = scene
+    this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200)
+
+    const controls = new OrbitControls(this.camera, renderer.domElement)
+    controls.enableDamping = true
+    controls.enablePan = false
+    controls.enableZoom = false                            // the mouse wheel keeps scrolling the page
+    controls.minZoom = 0.7
+    controls.maxZoom = 2.6
+    controls.minAzimuthAngle = -0.75
+    controls.maxAzimuthAngle = 0.95
+    controls.minPolarAngle = 0.85
+    controls.maxPolarAngle = 1.5
+    controls.addEventListener('start', () => { this.lastTouch = Infinity; this.intro = false })
+    controls.addEventListener('end', () => { this.lastTouch = performance.now() })
+    this.controls = controls
+
+    // Studio lights, after the Blender file: warm softbox key, soft front fill, cool rim
+    scene.add(new THREE.HemisphereLight(0xfff6ea, 0xb9a88f, 0.45))
+    const key = new THREE.DirectionalLight(0xffe2c4, 1.5)
+    key.position.set(8, 22, 14)
+    key.castShadow = true
+    key.shadow.mapSize.set(2048, 2048)
+    key.shadow.radius = 6
+    key.shadow.bias = -0.0004
+    scene.add(key, key.target)
+    this.key = key
+    const fill = new THREE.DirectionalLight(0xf3efe8, 0.6)
+    fill.position.set(-6, 6, 16)
+    const rim = new THREE.DirectionalLight(0x9db8ff, 0.7)
+    rim.position.set(-10, 18, -4)
+    scene.add(fill, rim)
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.22, color: 0x5a4630 }))
+    ground.rotation.x = -Math.PI / 2
+    ground.position.y = -0.27
+    ground.receiveShadow = true
+    scene.add(ground)
+
+    const composer = new EffectComposer(renderer)
+    composer.addPass(new RenderPass(scene, this.camera))
+    if (!isPhone()) {                                       // ambient occlusion is heavy for phones
+      const ao = new GTAOPass(scene, this.camera, stage.clientWidth || 1, stage.clientHeight || 1)
+      ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.5, scale: 1.1 })
+      ao.blendIntensity = 0.9
+      composer.addPass(ao)
+    }
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(stage.clientWidth || 1, stage.clientHeight || 1), 0.18, 0.45, 0.97))
+    composer.addPass(new OutputPass())
+    this.composer = composer
+
+    this.hotel = new THREE.Group()
+    scene.add(this.hotel)
+    this.ringGeometry = new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2)
+    this.ray = new THREE.Raycaster()
+
+    this.resizeObserver = new ResizeObserver(() => this.resize())
+    this.resizeObserver.observe(stage)
+    this.onPointerMove = (e) => { if (e.pointerType === 'mouse') this.hoverAt(e.clientX, e.clientY) }
+    this.onClick = (e) => {
+      const room = this.hoverAt(e.clientX, e.clientY)
+      this.onPick?.(room?.id ?? null)
+    }
+    renderer.domElement.addEventListener('pointermove', this.onPointerMove)
+    renderer.domElement.addEventListener('click', this.onClick)
+
+    this.resize()
+    renderer.setAnimationLoop((now) => this.animate(now))
+  }
+
+  load() {
+    return loadTemplates().then((t) => { this.templates = t })
+  }
+
+  /* rooms: [{ id, room_type, ...anything the plates need }], in the order to build.
+     The hotel is rebuilt when the set of rooms changes; otherwise only the
+     plates and lights change. hotelName: the glowing sign. */
+  show(rooms, { hotelName, subtitle, animate }) {
+    if (!this.templates || this.disposed) return
+    const key = rooms.map((r) => `${r.id}:${r.room_type}`).join(',') + `|${colsFor(rooms.length)}`
+    if (key !== this.layoutKey) {
+      this.layoutKey = key
+      this.build(rooms, animate && !this.reduceMotion)
+    }
+    for (const room of rooms) {
+      const built = this.byId.get(room.id)
+      if (!built) continue
+      built.data = room
+      built.lit = room.guests.length > 0
+      const plate = this.makePlate(room, built.no)
+      built.label.element.replaceChildren(...plate.childNodes)
+      built.label.element.className = plate.className + (built.shown ? ' show' : '') + (built.hover ? ' hover' : '') + (built.target ? ' drop-target' : '')
+    }
+    if (this.lobbyLabel) {
+      const plate = this.makeLobbyPlate()
+      this.lobbyLabel.element.replaceChildren(...plate.childNodes)
+      this.lobbyLabel.element.className = plate.className + ' show'
+    }
+    this.setSign(hotelName, subtitle)
+  }
+
+  setSign(title, subtitle) {
+    if (!this.signEl) return
+    const key = `${title}|${subtitle}`
+    if (this.signKey === key) return
+    this.signKey = key
+    const h = document.createElement('p')
+    h.className = 'hotel-sign-title'
+    h.replaceChildren(...[...(title || '')].map((ch, i) => {
+      const span = document.createElement('span')
+      span.textContent = ch
+      span.style.setProperty('--i', i)
+      return span
+    }))
+    const p = document.createElement('p')
+    p.className = 'hotel-sign-sub'
+    p.textContent = subtitle || ''
+    this.signEl.replaceChildren(h, p)
+  }
+
+  makeRoom(type, wall = null) {
+    const group = this.templates[type].clone(true)
+    const glow = []
+    const inside = []
+    group.traverse((o) => {
+      if (!o.isMesh) return
+      o.castShadow = true
+      if (SHELL.test(o.material.name)) return
+      o.material = o.material.clone()
+      if (GLOW.test(o.material.name)) {
+        o.userData.emissive = o.material.emissive.clone()
+        glow.push(o)
+      } else {
+        if (wall && o.material.name.startsWith('Warm plaster')) o.material.color.set(wall)
+        o.userData.color = o.material.color.clone()
+        inside.push(o)
+      }
+    })
+    const lamp = new THREE.PointLight(0xffa860, 0, 7, 2)
+    lamp.position.set(0, 1.85, 0.3)
+    group.add(lamp)
+    return { group, glow, inside, lamp }
+  }
+
+  setLight(room, f) {
+    room.lamp.intensity = 5 * f * (room.lampScale ?? 1)
+    for (const m of room.glow) m.material.emissive.copy(m.userData.emissive).multiplyScalar(0.04 + 0.96 * f)
+    for (const m of room.inside) m.material.color.copy(m.userData.color).multiplyScalar(0.22 + 0.78 * f)
+  }
+
+  clear() {
+    this.hotel.traverse((o) => {
+      if (o.isMesh && o.material && o.userData.ownMaterial !== false) {
+        for (const m of [].concat(o.material)) if (m !== this.ringMaterial) m.dispose?.()
+      }
+    })
+    this.hotel.clear()
+    this.labels.domElement.replaceChildren()
+    this.built = []
+    this.byId = new Map()
+    this.lobbyLabel = null
+  }
+
+  build(rooms, animate) {
+    this.clear()
+    const count = rooms.length
+    const cols = colsFor(Math.max(count, 1))
+    const floors = Math.max(1, Math.ceil(count / cols))
+
+    const base = this.templates.BASE.clone(true)
+    base.scale.x = (cols * ROOM_W + 0.38) / BASE_W
+    base.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+    this.hotel.add(base)
+
+    const colX = (c) => (c - (cols - 1) / 2) * ROOM_W
+    const ground = GROUND[cols].map((type, c) => {
+      const room = this.makeRoom(type)
+      room.to = new THREE.Vector3(colX(c), 0, 0)
+      room.from = new THREE.Vector3(colX(c) + (c % 2 ? 1.4 : -1.4), 6.5, 0)
+      room.tilt = c % 2 ? -0.15 : 0.15
+      room.start = 0.3 + c * 0.38
+      room.lit = true
+      room.lampScale = type === 'LOBBY' ? 0.25 : 0.6
+      room.isLobby = type === 'LOBBY'
+      return room
+    })
+    const roomStart = 0.3 + ground.length * 0.38 + 0.2
+
+    const roomsBuilt = rooms.map((data, i) => {
+      const f = Math.floor(i / cols)
+      const c = i % cols
+      const room = this.makeRoom(data.room_type, WALLS[(data.id * 7 + 3) % WALLS.length])
+      const x = colX(c)
+      const y = (f + 1) * ROOM_H
+      room.id = data.id
+      room.data = data
+      room.no = `${f + 1}0${c + 1}`
+      room.to = new THREE.Vector3(x, y, 0)
+      room.from = new THREE.Vector3(x + (i % 2 ? -1.4 : 1.4), y + 6.5, 0)
+      room.tilt = i % 2 ? 0.15 : -0.15
+      room.start = roomStart + i * 0.28
+      room.lit = data.guests.length > 0
+      this.byId.set(data.id, room)
+      return room
+    })
+
+    const tops = []
+    roomsBuilt.forEach((r, i) => { tops[i % cols] = r })
+    if (!tops.length) tops.push(...ground.slice(0, cols))
+    const roofs = tops.map((top, c) => {
+      const group = this.templates.ROOF.clone(true)
+      group.traverse((o) => { if (o.isMesh) o.castShadow = true })
+      return {
+        group, glow: [], inside: [], lamp: { intensity: 0 }, lit: false, isRoof: true,
+        to: top.to.clone(), from: top.to.clone().add(new THREE.Vector3(0, 5, 0)),
+        start: roomStart + rooms.length * 0.28 + 0.4 + c * 0.22,
+      }
+    })
+
+    this.built = [...ground, ...roomsBuilt, ...roofs]
+    for (const room of this.built) {
+      if (room.id != null || room.isLobby) {
+        const element = document.createElement('div')
+        element.className = 'plate'
+        const label = new CSS2DObject(element)
+        label.position.set(0, 0.5, 2.0)                    // low in the room's opening, clearly inside it
+        room.group.add(label)
+        room.label = label
+        if (room.isLobby) this.lobbyLabel = label
+      }
+      this.setLight(room, 0)
+      room.group.scale.setScalar(animate ? 0 : 1)
+      room.group.position.copy(animate ? room.from : room.to)
+      room.group.userData.room = room
+      this.hotel.add(room.group)
+      if (animate) this.addRipple(room)
+    }
+
+    const top = (floors + 1) * ROOM_H
+    this.signEl = document.createElement('div')
+    this.signEl.className = 'hotel-sign'
+    this.signKey = null
+    const sign = new CSS2DObject(this.signEl)
+    sign.position.set(0, top + 2.6, 0)
+    this.hotel.add(sign)
+
+    this.frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 3.0, 2))
+    this.fitCamera()
+    this.animated = animate
+    this.intro = animate
+    this.introK = 0
+    this.buildStart = performance.now() / 1000 - (animate ? 0 : 100)
+  }
+
+  addRipple(room) {
+    const ring = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({
+      color: 0xe8b866, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    }))
+    ring.position.copy(room.to).add(new THREE.Vector3(0, 0.3, 0))
+    ring.visible = false
+    this.hotel.add(ring)
+    room.ring = ring
+  }
+
+  fitCamera() {
+    const { camera, controls } = this
+    const center = this.frameBox.getCenter(new THREE.Vector3())
+    const size = this.frameBox.getSize(new THREE.Vector3())
+    const aspect = (this.stage.clientWidth || 1) / (this.stage.clientHeight || 1)
+    const h = Math.max(size.y * 1.12, (size.x * 1.15) / aspect) / 2
+    camera.left = -h * aspect
+    camera.right = h * aspect
+    camera.top = h
+    camera.bottom = -h
+    controls.target.copy(center)
+    this.finalView.target.copy(controls.target)
+    this.finalView.h = h
+    camera.position.copy(controls.target).addScaledVector(VIEW_DIR, 60)
+    camera.zoom = 1
+    camera.updateProjectionMatrix()
+    controls.update()
+    this.key.target.position.copy(center)
+  }
+
+  placeRoom(r, t) {
+    const since = t - r.start
+    if (!this.animated || since >= DROP + SETTLE) {
+      r.group.position.copy(r.to)
+      r.group.scale.setScalar(1)
+      r.group.rotation.z = 0
+    } else if (since < DROP) {
+      const p = clamp01(since / DROP)
+      const fall = p * p
+      r.group.position.lerpVectors(r.from, r.to, fall)
+      r.group.scale.setScalar(p <= 0 ? 0 : Math.min(1, 0.35 + p * 1.6))
+      r.group.rotation.z = (r.tilt ?? 0) * (1 - fall)
+    } else {
+      const u = (since - DROP) / SETTLE
+      const wobble = Math.exp(-5 * u) * Math.cos(13 * u)
+      r.group.position.copy(r.to)
+      r.group.rotation.z = 0
+      r.group.scale.set(1 + 0.05 * wobble, 1 - 0.1 * wobble, 1 + 0.05 * wobble)
+    }
+    if (r.ring) {
+      const u = (t - r.start - DROP) / 0.8
+      r.ring.visible = u > 0 && u < 1
+      if (r.ring.visible) {
+        const grow = 1 + u * 0.9
+        r.ring.scale.set(ROOM_W * 0.55 * grow, 1, 2.1 * grow)
+        r.ring.material.opacity = 0.75 * (1 - u) * (1 - u)
+      }
+    }
+    if (r.hover || r.target) r.group.position.y += 0.12
+  }
+
+  lightLevel(r, t) {
+    if (!this.animated) return 1
+    const u = (t - r.start - DROP - 0.1) / LIGHTS
+    if (u <= 0) return 0
+    if (u >= 1) return 1
+    return u < 0.6 ? FLICKER[Math.floor((u / 0.6) * FLICKER.length)] : 1
+  }
+
+  flyCamera(t, dt, allLanded) {
+    const { camera, controls, finalView } = this
+    let landedTop = 0
+    let top = 0
+    for (const r of this.built) {
+      top = Math.max(top, r.to.y)
+      if (t - r.start >= DROP) landedTop = Math.max(landedTop, r.to.y)
+    }
+    const goal = allLanded ? 1 : (top ? landedTop / top : 1) * 0.9
+    this.introK += (goal - this.introK) * Math.min(1, dt * 1.8)
+    const k = this.introK
+    const h = finalView.h * (0.5 + 0.5 * k)
+    camera.zoom = finalView.h / h
+    camera.updateProjectionMatrix()
+    const target = new THREE.Vector3().copy(finalView.target)
+    target.y = THREE.MathUtils.lerp(this.frameBox.min.y + h * 0.85, finalView.target.y, k)
+    controls.target.copy(target)
+    const dir = VIEW_DIR.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -0.55 * (1 - k))
+    camera.position.copy(target).addScaledVector(dir, 60)
+    if (allLanded && k > 0.995) this.intro = false
+  }
+
+  animate(now) {
+    if (this.disposed) return
+    const t = now / 1000 - this.buildStart
+    const dt = Math.min(0.1, (now - this.lastFrame) / 1000)
+    this.lastFrame = now
+    let allLanded = true
+    let allLit = true
+    for (const r of this.built) {
+      if (this.animated && t - r.start < DROP + SETTLE) allLanded = false
+      this.placeRoom(r, t)
+      const level = this.lightLevel(r, t)
+      if (level < 1) allLit = false
+      this.setLight(r, r.lit ? level : 0)
+      if (level > 0.5 && r.label && !r.shown) {
+        r.shown = true
+        r.label.element.classList.add('show')
+      }
+    }
+    if (allLanded && allLit) this.signEl?.classList.add('show')
+    if (this.intro) this.flyCamera(t, dt, allLanded)
+    this.controls.autoRotate = !this.intro && allLanded && !this.reduceMotion && now - this.lastTouch > 4000 && !this.dragging
+    this.controls.autoRotateSpeed = 0.5 * Math.sin(now / 6000)
+    this.controls.update()
+    this.composer.render()
+    this.labels.render(this.scene, this.camera)
+  }
+
+  /* The room under a point of the screen (for hover, tap and drop). */
+  roomAt(clientX, clientY) {
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null
+    const pointer = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+    this.ray.setFromCamera(pointer, this.camera)
+    const hit = this.ray.intersectObjects(this.built.map((r) => r.group), true)[0]
+    for (let o = hit?.object; o; o = o.parent) if (o.userData.room) return o.userData.room.id != null ? o.userData.room : null
+    return null
+  }
+
+  hoverAt(clientX, clientY) {
+    const target = this.roomAt(clientX, clientY)
+    for (const r of this.built) {
+      r.hover = r === target
+      r.label?.element.classList.toggle('hover', r.hover)
+    }
+    return target
+  }
+
+  /* While dragging: lift and mark the room a person would land in. */
+  dragOver(clientX, clientY) {
+    this.dragging = true
+    const target = this.roomAt(clientX, clientY)
+    for (const r of this.built) {
+      r.target = r === target
+      r.label?.element.classList.toggle('drop-target', r.target)
+    }
+    return target?.id ?? null
+  }
+
+  dragEnd() {
+    this.dragging = false
+    for (const r of this.built) {
+      r.target = false
+      r.label?.element.classList.remove('drop-target')
+    }
+  }
+
+  resize() {
+    const w = this.stage.clientWidth
+    const h = this.stage.clientHeight
+    if (!w || !h) return
+    this.renderer.setSize(w, h)
+    this.composer.setPixelRatio(this.renderer.getPixelRatio())
+    this.composer.setSize(w, h)
+    this.labels.setSize(w, h)
+    this.fitCamera()
+  }
+
+  dispose() {
+    this.disposed = true
+    this.renderer.setAnimationLoop(null)
+    this.resizeObserver.disconnect()
+    this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove)
+    this.renderer.domElement.removeEventListener('click', this.onClick)
+    this.clear()
+    this.controls.dispose()
+    this.composer.dispose?.()
+    this.scene.environment?.dispose()
+    this.pmrem.dispose()
+    this.renderer.dispose()
+    this.renderer.domElement.remove()
+    this.labels.domElement.remove()
+  }
+}

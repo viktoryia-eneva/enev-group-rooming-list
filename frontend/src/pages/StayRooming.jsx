@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { useFeedback } from '../feedbackContext'
-import { CAPACITY, ROOM_TYPES, errorText } from '../format'
+import { CAPACITY, ROOM_TYPES, errorText, roomNames } from '../format'
 import { translations } from '../translations'
 import { ListsCard } from './Lists'
+
+const HotelView = lazy(() => import('../hotel3d/HotelView'))
 
 /* The rooming of one hotel stay, as a plain list: quota, rooms by type,
    who is still without a room, and what needs a look. */
@@ -14,6 +16,8 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
   const [error, setError] = useState('')
   const [noteFor, setNoteFor] = useState(null)
   const [suggestion, setSuggestion] = useState(null)
+  const [view, setView] = useState(() => localStorage.getItem('rooming-view') ?? 'list')
+  const chooseView = (next) => { setView(next); localStorage.setItem('rooming-view', next) }
 
   const [tick, setTick] = useState(0)
   const reload = () => setTick((n) => n + 1)
@@ -78,7 +82,22 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
 
       <Warnings data={data} names={names} t={t} />
 
-      <section className="card">
+      <div className="view-switch" role="group" aria-label={t.view}>
+        {['list', 'hotel'].map((v) => (
+          <button key={v} type="button" className="btn" aria-pressed={view === v} onClick={() => chooseView(v)}>
+            {v === 'list' ? t.viewList : t.viewHotel}
+          </button>
+        ))}
+        {view === 'hotel' && <button type="button" className="btn primary" onClick={suggest}>{t.autoAssign}</button>}
+      </div>
+
+      {view === 'hotel' && (
+        <Suspense fallback={<p className="muted">{t.hotelBuilding}</p>}>
+          <HotelView data={data} names={names} t={t} run={run} />
+        </Suspense>
+      )}
+
+      {view === 'list' && <section className="card">
         <div className="card-head">
           <h2>{t.rooms}</h2>
           <button type="button" className="btn primary" onClick={suggest}>{t.autoAssign}</button>
@@ -123,9 +142,9 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
         {rooms.length === 0 && ROOM_TYPES.every((type) => quota[type] === 0) && (
           <p className="notice">{t.setQuotaFirst}</p>
         )}
-      </section>
+      </section>}
 
-      <Unassigned
+      {view === 'list' && <Unassigned
         people={data.unassigned}
         targets={withSpace(null)}
         names={names}
@@ -135,7 +154,7 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
           body: person.kind === 'staff' ? { staff_id: person.staff_id } : { passenger_id: person.passenger_id },
         }), t.placed.replace('{name}', person.name))}
         onNote={setNoteFor}
-      />
+      />}
 
       <ListsCard stayId={stayId} t={t} waiting={data.unassigned.length} />
 
@@ -165,15 +184,6 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
       )}
     </>
   )
-}
-
-/* "SGL 1", "DBL 2" … or the hotel's room number when it is known. */
-function roomNames(rooms) {
-  const counters = {}
-  return Object.fromEntries(rooms.map((room) => {
-    counters[room.room_type] = (counters[room.room_type] ?? 0) + 1
-    return [room.id, room.number ? `${room.room_type} №${room.number}` : `${room.room_type} ${counters[room.room_type]}`]
-  }))
 }
 
 function StayDetails({ stay, t, onSave, onDelete }) {
