@@ -21,10 +21,7 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body {
-    font-family: var(--body); color: #e8edf4; overflow: hidden;
-    background: radial-gradient(120% 80% at 50% 0%, #22385a 0%, #101d31 45%, var(--night) 100%);
-  }
+  body { font-family: var(--body); color: var(--navy); overflow: hidden; background: #efe8dc; }
   h1, h2, h3 { font-family: var(--heading); font-weight: normal; }
 
   #stage { position: fixed; inset: 0; }
@@ -36,8 +33,8 @@
     padding: 1rem 1.5rem; pointer-events: none;
   }
   .brand { font-family: var(--heading); font-size: 1.2rem; letter-spacing: .04em; }
-  .brand small { font-family: var(--body); font-size: .74rem; color: var(--brass); margin-inline-start: .5rem; letter-spacing: .16em; text-transform: uppercase; }
-  .trip { padding: .4rem .9rem; border-radius: 999px; border: 1px solid rgb(210 171 103 / .35); color: var(--brass-soft); font-size: .85rem; background: rgb(7 14 25 / .4); }
+  .brand small { font-family: var(--body); font-size: .74rem; color: #9a7434; margin-inline-start: .5rem; letter-spacing: .16em; text-transform: uppercase; }
+  .trip { padding: .4rem .9rem; border-radius: 999px; border: 1px solid rgb(154 116 52 / .35); color: var(--navy); font-size: .85rem; background: rgb(255 252 246 / .6); }
 
   /* Room name plates, attached to the rooms in 3D */
   .plate {
@@ -67,39 +64,39 @@
 
   .sign { text-align: center; opacity: 0; transition: opacity 1.2s ease; }
   .sign.show { opacity: 1; }
-  .sign h1 { margin: 0; font-size: 26px; letter-spacing: .22em; text-transform: uppercase; color: var(--brass-soft); text-shadow: 0 0 18px rgb(240 178 74 / .7); white-space: nowrap; }
-  .sign p { margin: .2rem 0 0; font-size: 11px; letter-spacing: .32em; text-transform: uppercase; color: var(--brass); }
+  .sign h1 { margin: 0; font-size: 28px; letter-spacing: .24em; text-transform: uppercase; color: var(--navy); white-space: nowrap; }
+  .sign p { margin: .25rem 0 0; font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: #9a7434; }
 
   /* Floating panel */
   .panel {
     position: fixed; z-index: 2; top: 1rem; right: 1rem; width: 300px; max-height: calc(100% - 2rem); overflow: auto;
-    display: grid; gap: 1.1rem; padding: 1.2rem; border-radius: 18px;
-    background: rgb(16 29 49 / .72); border: 1px solid rgb(210 171 103 / .22);
-    box-shadow: 0 30px 60px -30px rgb(0 0 0 / .9);
+    display: grid; gap: 1.1rem; padding: 1.2rem; border-radius: 18px; color: var(--ink);
+    background: rgb(255 252 246 / .9); border: 1px solid rgb(154 116 52 / .2);
+    box-shadow: 0 30px 60px -34px rgb(60 40 20 / .45);
   }
-  @supports (backdrop-filter: blur(10px)) { .panel { background: rgb(16 29 49 / .55); backdrop-filter: blur(14px); } }
-  .panel h3 { margin: 0 0 .55rem; font-size: 1rem; color: var(--brass-soft); }
+  @supports (backdrop-filter: blur(10px)) { .panel { background: rgb(255 252 246 / .7); backdrop-filter: blur(14px); } }
+  .panel h3 { margin: 0 0 .55rem; font-size: 1rem; color: var(--navy); }
   .quota { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem; }
-  .quota label { display: grid; gap: .25rem; font-size: .72rem; color: #9fb0c6; text-align: center; }
-  .quota label b { color: #e8edf4; font-size: .82rem; }
+  .quota label { display: grid; gap: .25rem; font-size: .72rem; color: #7a6a55; text-align: center; }
+  .quota label b { color: var(--navy); font-size: .82rem; }
   .quota input {
     width: 100%; padding: .45rem .2rem; border-radius: 10px; font: inherit; font-size: 1rem; text-align: center;
-    background: rgb(255 255 255 / .06); color: white; border: 1px solid rgb(210 171 103 / .35);
+    background: white; color: var(--navy); border: 1px solid rgb(154 116 52 / .35);
   }
   .quota input:focus-visible, .btn:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-  .btn { display: block; width: 100%; margin-top: .8rem; padding: .7rem; border-radius: 12px; font: inherit; font-size: .92rem; cursor: pointer; border: 0; background: linear-gradient(var(--brass), #b98d45); color: var(--night); font-weight: 600; }
+  .btn { display: block; width: 100%; margin-top: .8rem; padding: .7rem; border-radius: 12px; font: inherit; font-size: .92rem; cursor: pointer; border: 0; background: var(--navy); color: var(--brass-soft); font-weight: 600; }
   .stats { display: flex; gap: .35rem; flex-wrap: wrap; }
-  .stats span { padding: .22rem .55rem; border-radius: 999px; font-size: .74rem; background: rgb(255 255 255 / .07); }
+  .stats span { padding: .22rem .55rem; border-radius: 999px; font-size: .74rem; background: rgb(25 45 73 / .07); color: var(--navy); }
   .alerts { display: grid; gap: .4rem; }
   .alert { padding: .5rem .65rem; border-radius: 10px; font-size: .8rem; line-height: 1.35; }
-  .alert.red { background: rgb(224 99 75 / .16); border: 1px solid rgb(224 99 75 / .5); }
-  .alert.amber { background: rgb(240 178 74 / .1); border: 1px solid rgb(240 178 74 / .4); }
-  .alert.ok { background: rgb(80 170 120 / .14); border: 1px solid rgb(80 170 120 / .45); }
+  .alert.red { background: #fbe5df; border: 1px solid rgb(224 99 75 / .45); color: #7a2a1a; }
+  .alert.amber { background: #fbf0da; border: 1px solid rgb(240 178 74 / .5); color: #6b4a0e; }
+  .alert.ok { background: #e3f1e7; border: 1px solid rgb(80 170 120 / .45); color: #1f5a36; }
   .lobby { display: flex; flex-wrap: wrap; gap: .35rem; }
-  .chip { display: inline-flex; align-items: center; gap: .4rem; padding: .32rem .6rem; border-radius: 10px; font-size: .8rem; background: rgb(255 248 236 / .88); color: var(--ink); }
+  .chip { display: inline-flex; align-items: center; gap: .4rem; padding: .32rem .6rem; border-radius: 10px; font-size: .8rem; background: white; color: var(--ink); box-shadow: inset 0 0 0 1px rgb(154 116 52 / .3); }
   .chip .dot { width: 7px; height: 7px; border-radius: 50%; }
-  .note { margin: 0; font-size: .72rem; color: #8698b0; line-height: 1.45; }
-  .loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--brass-soft); font-family: var(--heading); letter-spacing: .2em; text-transform: uppercase; font-size: .9rem; }
+  .note { margin: 0; font-size: .72rem; color: #85776a; line-height: 1.45; }
+  .loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--navy); font-family: var(--heading); letter-spacing: .2em; text-transform: uppercase; font-size: .9rem; }
 
   @media (width < 760px) {
     .panel { inset: auto .6rem .6rem .6rem; width: auto; max-height: 42%; }
@@ -153,6 +150,12 @@
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+  import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+  import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+  import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+  import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+  import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
   // ---- Made-up trip data (in the app this comes from Enev Group Management) ----
   const STAFF = [
@@ -204,11 +207,12 @@
   // ---- Three.js scene ----
   const ROOM_W = 5.42, ROOM_H = 2.34, BASE_W = 5.8;
   const stage = document.getElementById('stage');
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const STUDIO = 0xefe8dc;                                        // light studio backdrop
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.NeutralToneMapping;   // keeps the navy navy and the backdrop cream
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   stage.append(renderer.domElement);
@@ -218,6 +222,10 @@
   stage.append(labels.domElement);
 
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color(STUDIO);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;   // soft studio reflections
+  scene.environmentIntensity = 0.4;
   const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
   const VIEW_DIR = new THREE.Vector3(3.7, 8.5, 19).normalize();   // the camera angle from the Blender file
 
@@ -228,26 +236,38 @@
   controls.minAzimuthAngle = -0.75; controls.maxAzimuthAngle = 0.95;
   controls.minPolarAngle = 0.85; controls.maxPolarAngle = 1.5;
 
-  // Lights, after the Blender file: warm softbox key, cool front fill, blue rim
-  scene.add(new THREE.HemisphereLight(0x8fa6c8, 0x0b1220, 0.35));
-  const key = new THREE.DirectionalLight(0xffc99a, 1.6);
+  // Studio lights, after the Blender file: warm softbox key, soft front fill, cool rim
+  scene.add(new THREE.HemisphereLight(0xfff6ea, 0xb9a88f, 0.45));
+  const key = new THREE.DirectionalLight(0xffe2c4, 1.5);
   key.position.set(8, 22, 14);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.radius = 6;
   key.shadow.bias = -0.0004;
   scene.add(key, key.target);
-  const fill = new THREE.DirectionalLight(0xd9e2ff, 0.35);
-  fill.position.set(0, 8, 16);
-  const rim = new THREE.DirectionalLight(0x4080ff, 0.9);
+  const fill = new THREE.DirectionalLight(0xf3efe8, 0.6);
+  fill.position.set(-6, 6, 16);
+  const rim = new THREE.DirectionalLight(0x9db8ff, 0.7);
   rim.position.set(-10, 18, -4);
   scene.add(fill, rim);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.45 }));
+  // Infinite studio floor: the same colour as the backdrop, it only shows the soft shadow
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.22, color: 0x5a4630 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.27;
   ground.receiveShadow = true;
   scene.add(ground);
+
+  // Post-processing: ambient occlusion in corners, a soft glow around the lamps
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+  ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.5, scale: 1.1 });
+  ao.blendIntensity = 0.9;
+  composer.addPass(ao);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.18, 0.45, 0.97);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
 
   const loader = new GLTFLoader();
   const load = (name) => loader.loadAsync(`models/${name}.glb`).then(g => g.scene);
@@ -286,7 +306,7 @@
   }
 
   function setLight(room, f) {              // f: 0 = lights off, 1 = full
-    room.lamp.intensity = 14 * f;
+    room.lamp.intensity = 5 * f;
     for (const m of room.glow) m.material.emissive.copy(m.userData.emissive).multiplyScalar(0.04 + 0.96 * f);
     for (const m of room.inside) m.material.color.copy(m.userData.color).multiplyScalar(0.22 + 0.78 * f);
   }
@@ -418,7 +438,7 @@
     }
     if (allDone || reduceMotion) document.getElementById('sign').classList.add('show');
     controls.update();
-    renderer.render(scene, camera);
+    composer.render();
     labels.render(scene, camera);
   }
   renderer.setAnimationLoop(animate);
@@ -441,6 +461,8 @@
 
   function resize() {
     renderer.setSize(stage.clientWidth, stage.clientHeight);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(stage.clientWidth, stage.clientHeight);
     labels.setSize(stage.clientWidth, stage.clientHeight);
     fitCamera();
   }
