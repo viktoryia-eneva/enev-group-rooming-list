@@ -33,7 +33,9 @@ Work in the `enev-group-management` repository, on its own branch, with tests.
 
 ---
 
-## Step 2 – Rooming backend skeleton
+## Step 2 – Rooming backend skeleton ✅ done
+
+`backend/`: 25 tests pass against the TEST database with a fake Management; both APIs were also run together on the TEST database (door 401 without the key, 200 with it; `/docs` up locally). Placing a person = `POST /rooms/{id}/guests`, moving = `PUT /room-guests/{id}`. Not done yet: the `rooming` schema in the real database (created on the first real start – the owner's call).
 
 New `backend/` here, built like Management's: FastAPI, psycopg 3, idempotent migrations, pinned requirements, pytest.
 

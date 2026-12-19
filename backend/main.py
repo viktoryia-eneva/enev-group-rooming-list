@@ -1,0 +1,623 @@
+"""Enev Group Rooming List API.
+
+Trips, bookings and passengers come from Enev Group Management (read-only,
+see management_client.py). This API stores only the rooming: hotel stays,
+the hotel's room quota, rooms, staff, who sleeps where, and notes.
+
+Business rules live here, on the server; the UI only mirrors them:
+  - a room never holds more people than its type allows (SGL 1, DBL 2, TWIN 2, TPL 3);
+  - a person is in at most one room per stay;
+  - rooms of a type never go above the hotel's quota;
+  - only passengers of the trip's active bookings can be placed; someone whose
+    booking was cancelled later stays in the room marked "left the trip",
+    never silently dropped.
+"""
+import logging
+import os
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, model_validator
+
+import management_client as management
+from auth import (
+    clear_failed_logins,
+    create_access_token,
+    login_retry_after,
+    record_failed_login,
+    verify_access_token,
+    verify_main_password,
+)
+from backup_db import make_backup
+from database import CAPACITY, ROOM_TYPES, close_pool, create_tables, get_connection, lock_writes
+
+BACKUP_EVERY_SECONDS = 24 * 60 * 60
+DATE = r"^\d{4}-\d{2}-\d{2}$"
+
+
+def backup_loop(folder: Path, stop: threading.Event):
+    # A backup right after start, then once a day. A failed backup is
+    # logged and never stops the API.
+    while True:
+        try:
+            target = make_backup(folder)
+            logging.getLogger("uvicorn.error").info("Backup written: %s", target.name)
+        except Exception:
+            logging.getLogger("uvicorn.error").exception("Backup failed")
+
+        if stop.wait(BACKUP_EVERY_SECONDS):
+            return
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+
+    # On Render ENEV_BACKUP_DIR points at the persistent disk
+    stop_backups = threading.Event()
+    backup_folder = os.environ.get("ENEV_BACKUP_DIR")
+    if backup_folder:
+        threading.Thread(
+            target=backup_loop,
+            args=(Path(backup_folder), stop_backups),
+            daemon=True,
+            name="daily-backup",
+        ).start()
+
+    yield
+    stop_backups.set()
+    close_pool()
+
+
+# The interactive API docs list every endpoint, so they are only switched on
+# locally (start.bat sets ENEV_ENABLE_DOCS=1), never on the public server.
+DOCS_ENABLED = os.environ.get("ENEV_ENABLE_DOCS") == "1"
+
+app = FastAPI(
+    title="Enev Group Rooming List API",
+    lifespan=lifespan,
+    docs_url="/docs" if DOCS_ENABLED else None,
+    redoc_url="/redoc" if DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if DOCS_ENABLED else None,
+)
+
+PUBLIC_PATHS = {"/auth/login", "/", "/health"}
+if DOCS_ENABLED:
+    PUBLIC_PATHS |= {"/docs", "/openapi.json", "/redoc"}
+
+
+@app.middleware("http")
+async def protect_api(request, call_next):
+    if request.method == "OPTIONS" or request.url.path in PUBLIC_PATHS:
+        return await call_next(request)
+
+    scheme, separator, token = request.headers.get("Authorization", "").partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token or not verify_access_token(token):
+        return JSONResponse(status_code=401, content={"detail": "Authentication required"})
+
+    return await call_next(request)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5174", os.environ.get("ENEV_FRONTEND_URL", "").rstrip("/")],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["Retry-After"],
+)
+
+
+@app.exception_handler(management.ManagementUnavailable)
+def management_unavailable(_request, error):
+    return JSONResponse(status_code=502, content={"detail": str(error)})
+
+
+@app.exception_handler(management.TripNotFound)
+def trip_not_found(_request, _error):
+    return JSONResponse(status_code=404, content={"detail": "Trip not found"})
+
+
+def require_login(authorization: str | None = Header(default=None)):
+    scheme, separator, token = (authorization or "").partition(" ")
+    if not separator or scheme.lower() != "bearer" or not verify_access_token(token):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Request bodies
+# ---------------------------------------------------------------------------
+
+class LoginRequest(BaseModel):
+    password: str
+
+
+class StayData(BaseModel):
+    hotel: str | None = Field(default=None, max_length=200)
+    check_in: str | None = Field(default=None, pattern=DATE)
+    check_out: str | None = Field(default=None, pattern=DATE)
+
+    @model_validator(mode="after")
+    def dates_in_order(self):
+        if self.check_in and self.check_out and self.check_out < self.check_in:
+            raise ValueError("check_out is before check_in")
+        return self
+
+
+class QuotaData(BaseModel):
+    SGL: int = Field(default=0, ge=0, le=200)
+    DBL: int = Field(default=0, ge=0, le=200)
+    TWIN: int = Field(default=0, ge=0, le=200)
+    TPL: int = Field(default=0, ge=0, le=200)
+
+
+class RoomData(BaseModel):
+    room_type: str = Field(pattern=r"^(SGL|DBL|TWIN|TPL)$")
+    number: str | None = Field(default=None, max_length=20)
+    label: str | None = Field(default=None, max_length=100)
+
+
+class StaffData(BaseModel):
+    role: str = Field(pattern=r"^(guide|escort|driver)$")
+    name: str = Field(min_length=1, max_length=200)
+    phone: str | None = Field(default=None, max_length=50)
+
+
+class GuestData(BaseModel):
+    passenger_id: int | None = Field(default=None, gt=0)
+    staff_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def exactly_one(self):
+        if (self.passenger_id is None) == (self.staff_id is None):
+            raise ValueError("give either passenger_id or staff_id")
+        return self
+
+
+class MoveData(BaseModel):
+    room_id: int = Field(gt=0)
+
+
+class NoteData(BaseModel):
+    note: str | None = Field(default=None, max_length=500)
+    single_supplement: bool = False
+
+
+def clean(text: str | None) -> str | None:
+    return (text or "").strip() or None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def trip_passengers(trip: dict) -> dict[int, dict]:
+    """passenger id -> passenger (with its booking id) for the trip's active bookings."""
+    return {
+        p["id"]: {**p, "booking_id": b["id"]}
+        for b in trip.get("bookings", [])
+        for p in b.get("passengers", [])
+    }
+
+
+def get_stay(connection, stay_id: int) -> dict:
+    stay = connection.execute("SELECT * FROM stays WHERE id = %s", (stay_id,)).fetchone()
+    if stay is None:
+        raise HTTPException(status_code=404, detail="Stay not found")
+    return stay
+
+
+def get_room(connection, room_id: int) -> dict:
+    room = connection.execute("SELECT * FROM rooms WHERE id = %s", (room_id,)).fetchone()
+    if room is None:
+        raise HTTPException(status_code=404, detail="Room not found")
+    return room
+
+
+def quota_of(connection, stay_id: int) -> dict[str, int]:
+    rows = connection.execute("SELECT room_type, count FROM room_quota WHERE stay_id = %s", (stay_id,)).fetchall()
+    quota = {t: 0 for t in ROOM_TYPES}
+    quota.update({r["room_type"]: r["count"] for r in rows})
+    return quota
+
+
+def rooms_of_type(connection, stay_id: int, room_type: str, except_room: int | None = None) -> int:
+    return connection.execute(
+        "SELECT count(*) AS n FROM rooms WHERE stay_id = %s AND room_type = %s AND id IS DISTINCT FROM %s",
+        (stay_id, room_type, except_room),
+    ).fetchone()["n"]
+
+
+def guests_in(connection, room_id: int, except_guest: int | None = None) -> int:
+    return connection.execute(
+        "SELECT count(*) AS n FROM room_guests WHERE room_id = %s AND id IS DISTINCT FROM %s",
+        (room_id, except_guest),
+    ).fetchone()["n"]
+
+
+def check_room_has_space(connection, room: dict, except_guest: int | None = None):
+    if guests_in(connection, room["id"], except_guest) >= CAPACITY[room["room_type"]]:
+        raise HTTPException(status_code=400, detail=f"The {room['room_type']} room is full")
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+@app.get("/")
+def home():
+    return {"message": "Enev Group Rooming List API"}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/trips")
+def get_trips():
+    """Trips from Management, with how many hotel stays each has here."""
+    trips = management.fetch_trips()
+    with get_connection() as connection:
+        counts = {
+            r["trip_id"]: r["n"]
+            for r in connection.execute("SELECT trip_id, count(*) AS n FROM stays GROUP BY trip_id").fetchall()
+        }
+    for trip in trips:
+        trip["stays"] = counts.get(trip["id"], 0)
+    return trips
+
+
+@app.get("/trips/{trip_id}")
+def get_trip(trip_id: int):
+    """The trip from Management plus its stays, staff and notes from here."""
+    trip = management.fetch_trip(trip_id)
+    with get_connection() as connection:
+        trip["stays_list"] = connection.execute(
+            "SELECT * FROM stays WHERE trip_id = %s ORDER BY position, id", (trip_id,)
+        ).fetchall()
+        trip["staff"] = connection.execute(
+            "SELECT * FROM staff WHERE trip_id = %s ORDER BY id", (trip_id,)
+        ).fetchall()
+        trip["notes"] = connection.execute(
+            "SELECT passenger_id, note, single_supplement FROM guest_notes WHERE trip_id = %s ORDER BY passenger_id",
+            (trip_id,),
+        ).fetchall()
+    return trip
+
+
+# ---- Stays ----
+
+@app.post("/trips/{trip_id}/stays", status_code=201)
+def create_stay(trip_id: int, data: StayData):
+    trip = management.fetch_trip(trip_id)     # 404 when Management has no such trip
+    hotel = clean(data.hotel) or clean(trip.get("hotel"))
+    if not hotel:
+        raise HTTPException(status_code=400, detail="Hotel name is required")
+    check_in = data.check_in or trip.get("departure_date")
+    check_out = data.check_out or trip.get("return_date")
+
+    with get_connection() as connection:
+        position = connection.execute(
+            "SELECT COALESCE(MAX(position), 0) + 1 AS p FROM stays WHERE trip_id = %s", (trip_id,)
+        ).fetchone()["p"]
+        return connection.execute(
+            """
+            INSERT INTO stays (trip_id, hotel, check_in, check_out, position)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING *
+            """,
+            (trip_id, hotel, check_in, check_out, position),
+        ).fetchone()
+
+
+@app.put("/stays/{stay_id}")
+def update_stay(stay_id: int, data: StayData):
+    hotel = clean(data.hotel)
+    if not hotel:
+        raise HTTPException(status_code=400, detail="Hotel name is required")
+    with get_connection() as connection:
+        get_stay(connection, stay_id)
+        return connection.execute(
+            "UPDATE stays SET hotel = %s, check_in = %s, check_out = %s WHERE id = %s RETURNING *",
+            (hotel, data.check_in, data.check_out, stay_id),
+        ).fetchone()
+
+
+@app.delete("/stays/{stay_id}")
+def delete_stay(stay_id: int):
+    """Removes the stay with its quota, rooms and placements (only rooming data)."""
+    with get_connection() as connection:
+        get_stay(connection, stay_id)
+        connection.execute("DELETE FROM stays WHERE id = %s", (stay_id,))
+    return {"deleted": stay_id}
+
+
+@app.put("/stays/{stay_id}/quota")
+def set_quota(stay_id: int, data: QuotaData):
+    quota = data.model_dump()
+    with get_connection() as connection:
+        lock_writes(connection)
+        get_stay(connection, stay_id)
+        for room_type, count in quota.items():
+            existing = rooms_of_type(connection, stay_id, room_type)
+            if existing > count:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"There are already {existing} {room_type} rooms; remove some before lowering the quota",
+                )
+            connection.execute(
+                """
+                INSERT INTO room_quota (stay_id, room_type, count) VALUES (%s, %s, %s)
+                ON CONFLICT (stay_id, room_type) DO UPDATE SET count = EXCLUDED.count
+                """,
+                (stay_id, room_type, count),
+            )
+    return quota
+
+
+@app.get("/stays/{stay_id}")
+def get_stay_rooming(stay_id: int):
+    """The whole rooming of a stay: quota, rooms with their guests, who is
+    still without a room, and who left the trip but still has a bed."""
+    with get_connection() as connection:
+        stay = get_stay(connection, stay_id)
+        quota = quota_of(connection, stay_id)
+        rooms = connection.execute(
+            "SELECT * FROM rooms WHERE stay_id = %s ORDER BY id", (stay_id,)
+        ).fetchall()
+        guests = connection.execute(
+            "SELECT * FROM room_guests WHERE stay_id = %s ORDER BY id", (stay_id,)
+        ).fetchall()
+        staff = {
+            s["id"]: s
+            for s in connection.execute("SELECT * FROM staff WHERE trip_id = %s ORDER BY id", (stay["trip_id"],)).fetchall()
+        }
+        notes = {
+            n["passenger_id"]: n
+            for n in connection.execute("SELECT * FROM guest_notes WHERE trip_id = %s", (stay["trip_id"],)).fetchall()
+        }
+
+    trip = management.fetch_trip(stay["trip_id"])
+    passengers = trip_passengers(trip)
+
+    def describe(g):
+        if g["staff_id"] is not None:
+            s = staff[g["staff_id"]]
+            return {"guest_id": g["id"], "kind": "staff", "staff_id": s["id"], "name": s["name"], "role": s["role"]}
+        p = passengers.get(g["passenger_id"])
+        note = notes.get(g["passenger_id"], {})
+        return {
+            "guest_id": g["id"],
+            "kind": "passenger",
+            "passenger_id": g["passenger_id"],
+            "booking_id": p["booking_id"] if p else None,
+            "name": p["full_name"] if p else None,
+            "latin_name": p["latin_name"] if p else None,
+            "gender": p["gender"] if p else None,
+            "left_trip": p is None,
+            "note": note.get("note"),
+            "single_supplement": note.get("single_supplement", False),
+        }
+
+    room_list = []
+    for room in rooms:
+        in_room = [describe(g) for g in guests if g["room_id"] == room["id"]]
+        room_list.append({**room, "capacity": CAPACITY[room["room_type"]], "guests": in_room})
+
+    placed_passengers = {g["passenger_id"] for g in guests if g["passenger_id"] is not None}
+    placed_staff = {g["staff_id"] for g in guests if g["staff_id"] is not None}
+    unassigned = [
+        {"kind": "passenger", "passenger_id": pid, "booking_id": p["booking_id"], "name": p["full_name"],
+         "gender": p["gender"], "single_supplement": notes.get(pid, {}).get("single_supplement", False)}
+        for pid, p in passengers.items() if pid not in placed_passengers
+    ] + [
+        {"kind": "staff", "staff_id": sid, "name": s["name"], "role": s["role"]}
+        for sid, s in staff.items() if sid not in placed_staff
+    ]
+
+    return {
+        "stay": stay,
+        "trip": {k: trip[k] for k in ("id", "destination", "departure_date", "return_date", "hotel")},
+        "quota": quota,
+        "rooms": room_list,
+        "unassigned": unassigned,
+        "left_trip": [g for r in room_list for g in r["guests"] if g.get("left_trip")],
+    }
+
+
+# ---- Rooms ----
+
+@app.post("/stays/{stay_id}/rooms", status_code=201)
+def create_room(stay_id: int, data: RoomData):
+    with get_connection() as connection:
+        lock_writes(connection)
+        get_stay(connection, stay_id)
+        allowed = quota_of(connection, stay_id)[data.room_type]
+        if rooms_of_type(connection, stay_id, data.room_type) >= allowed:
+            raise HTTPException(status_code=400, detail=f"The hotel gave only {allowed} {data.room_type} rooms")
+        return connection.execute(
+            "INSERT INTO rooms (stay_id, room_type, number, label) VALUES (%s, %s, %s, %s) RETURNING *",
+            (stay_id, data.room_type, clean(data.number), clean(data.label)),
+        ).fetchone()
+
+
+@app.put("/rooms/{room_id}")
+def update_room(room_id: int, data: RoomData):
+    with get_connection() as connection:
+        lock_writes(connection)
+        room = get_room(connection, room_id)
+        if data.room_type != room["room_type"]:
+            if guests_in(connection, room_id) > CAPACITY[data.room_type]:
+                raise HTTPException(status_code=400, detail=f"Too many people for a {data.room_type} room")
+            allowed = quota_of(connection, room["stay_id"])[data.room_type]
+            if rooms_of_type(connection, room["stay_id"], data.room_type, except_room=room_id) >= allowed:
+                raise HTTPException(status_code=400, detail=f"The hotel gave only {allowed} {data.room_type} rooms")
+        return connection.execute(
+            "UPDATE rooms SET room_type = %s, number = %s, label = %s WHERE id = %s RETURNING *",
+            (data.room_type, clean(data.number), clean(data.label), room_id),
+        ).fetchone()
+
+
+@app.delete("/rooms/{room_id}")
+def delete_room(room_id: int):
+    """The room goes; its guests go back to "without a room"."""
+    with get_connection() as connection:
+        get_room(connection, room_id)
+        connection.execute("DELETE FROM rooms WHERE id = %s", (room_id,))
+    return {"deleted": room_id}
+
+
+# ---- Placing people ----
+
+@app.post("/rooms/{room_id}/guests", status_code=201)
+def add_guest(room_id: int, data: GuestData):
+    with get_connection() as connection:
+        room = get_room(connection, room_id)
+        stay = get_stay(connection, room["stay_id"])
+
+    if data.passenger_id is not None:
+        # Only passengers of the trip's active bookings can be placed
+        if data.passenger_id not in trip_passengers(management.fetch_trip(stay["trip_id"])):
+            raise HTTPException(status_code=400, detail="This passenger is not on the trip (or the booking was cancelled)")
+
+    with get_connection() as connection:
+        lock_writes(connection)
+        room = get_room(connection, room_id)
+        if data.staff_id is not None:
+            member = connection.execute("SELECT trip_id FROM staff WHERE id = %s", (data.staff_id,)).fetchone()
+            if member is None or member["trip_id"] != stay["trip_id"]:
+                raise HTTPException(status_code=400, detail="This staff member is not on the trip")
+
+        column, person = ("passenger_id", data.passenger_id) if data.passenger_id is not None else ("staff_id", data.staff_id)
+        already = connection.execute(
+            f"SELECT r.id, r.number FROM room_guests g JOIN rooms r ON r.id = g.room_id WHERE g.stay_id = %s AND g.{column} = %s",
+            (stay["id"], person),
+        ).fetchone()
+        if already:
+            raise HTTPException(status_code=400, detail="This person already has a room in this hotel")
+        check_room_has_space(connection, room)
+
+        return connection.execute(
+            f"INSERT INTO room_guests (room_id, stay_id, {column}) VALUES (%s, %s, %s) RETURNING *",
+            (room_id, stay["id"], person),
+        ).fetchone()
+
+
+@app.put("/room-guests/{guest_id}")
+def move_guest(guest_id: int, data: MoveData):
+    """Move a person to another room of the same hotel stay."""
+    with get_connection() as connection:
+        lock_writes(connection)
+        guest = connection.execute("SELECT * FROM room_guests WHERE id = %s", (guest_id,)).fetchone()
+        if guest is None:
+            raise HTTPException(status_code=404, detail="Placement not found")
+        room = get_room(connection, data.room_id)
+        if room["stay_id"] != guest["stay_id"]:
+            raise HTTPException(status_code=400, detail="The room is in another hotel stay")
+        if room["id"] != guest["room_id"]:
+            check_room_has_space(connection, room)
+        return connection.execute(
+            "UPDATE room_guests SET room_id = %s WHERE id = %s RETURNING *", (room["id"], guest_id)
+        ).fetchone()
+
+
+@app.delete("/room-guests/{guest_id}")
+def remove_guest(guest_id: int):
+    with get_connection() as connection:
+        removed = connection.execute("DELETE FROM room_guests WHERE id = %s RETURNING id", (guest_id,)).fetchone()
+    if removed is None:
+        raise HTTPException(status_code=404, detail="Placement not found")
+    return {"deleted": guest_id}
+
+
+# ---- Staff ----
+
+@app.post("/trips/{trip_id}/staff", status_code=201)
+def add_staff(trip_id: int, data: StaffData):
+    management.fetch_trip(trip_id)            # 404 when Management has no such trip
+    with get_connection() as connection:
+        return connection.execute(
+            "INSERT INTO staff (trip_id, role, name, phone) VALUES (%s, %s, %s, %s) RETURNING *",
+            (trip_id, data.role, data.name.strip(), clean(data.phone)),
+        ).fetchone()
+
+
+@app.put("/staff/{staff_id}")
+def update_staff(staff_id: int, data: StaffData):
+    with get_connection() as connection:
+        updated = connection.execute(
+            "UPDATE staff SET role = %s, name = %s, phone = %s WHERE id = %s RETURNING *",
+            (data.role, data.name.strip(), clean(data.phone), staff_id),
+        ).fetchone()
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Staff member not found")
+    return updated
+
+
+@app.delete("/staff/{staff_id}")
+def delete_staff(staff_id: int):
+    with get_connection() as connection:
+        removed = connection.execute("DELETE FROM staff WHERE id = %s RETURNING id", (staff_id,)).fetchone()
+    if removed is None:
+        raise HTTPException(status_code=404, detail="Staff member not found")
+    return {"deleted": staff_id}
+
+
+# ---- Notes and the single supplement ----
+
+@app.put("/trips/{trip_id}/notes/{passenger_id}")
+def set_note(trip_id: int, passenger_id: int, data: NoteData):
+    if passenger_id not in trip_passengers(management.fetch_trip(trip_id)):
+        raise HTTPException(status_code=400, detail="This passenger is not on the trip (or the booking was cancelled)")
+    with get_connection() as connection:
+        return connection.execute(
+            """
+            INSERT INTO guest_notes (trip_id, passenger_id, note, single_supplement)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (trip_id, passenger_id)
+            DO UPDATE SET note = EXCLUDED.note, single_supplement = EXCLUDED.single_supplement
+            RETURNING passenger_id, note, single_supplement
+            """,
+            (trip_id, passenger_id, clean(data.note), data.single_supplement),
+        ).fetchone()
+
+
+# ---- Login (the same shared office password as Management) ----
+
+def client_address(http_request: Request) -> str:
+    # Behind Render's proxy the real address is the last one the proxy
+    # appended to X-Forwarded-For; earlier entries can be faked by the caller.
+    forwarded = http_request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[-1].strip()
+    return http_request.client.host if http_request.client else "unknown"
+
+
+def reset_login_limits():
+    clear_failed_logins()
+
+
+@app.post("/auth/login")
+def login(request: LoginRequest, http_request: Request):
+    client = client_address(http_request)
+    wait = login_retry_after(client)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many failed attempts", headers={"Retry-After": str(wait)})
+
+    if not verify_main_password(request.password):
+        record_failed_login(client)
+        raise HTTPException(status_code=401, detail="Incorrect password")
+
+    clear_failed_logins(client)
+    return {"access_token": create_access_token(), "token_type": "bearer"}
+
+
+@app.get("/auth/check")
+def check_login(_: bool = Depends(require_login)):
+    return {"authenticated": True}
