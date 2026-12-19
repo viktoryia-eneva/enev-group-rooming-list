@@ -63,7 +63,9 @@ New `backend/` here, built like Management's: FastAPI, psycopg 3, idempotent mig
 
 ---
 
-## Step 3 – List view (the app works end to end, plainly)
+## Step 3 – List view (the app works end to end, plainly) ✅ built
+
+`frontend/` (dev on :5174, API on :8002). Checked in the browser at phone width against the TEST database with a made-up Management: login, trip picker, guide suggested from the bus, hotel pre-filled, quota, auto-assign preview then save, move, single supplement + note with its warning. Auto-assign is `POST /stays/{id}/auto-assign` (`apply: false` = preview), swap is `POST /room-guests/{id}/swap`; 36 backend tests pass. People travelling alone are paired in a TWIN only with someone of the same gender, otherwise they wait for the office. Not done yet: a real trip on the real database (the first real start creates the `rooming` schema – the owner's call), the swap clicked in the browser, a real phone.
 
 New `frontend/` here: React 19 + Vite, the same `api.js`, `translations.js` (bg + en) and `useFeedback()` dialogs as Management.
 

@@ -1,0 +1,43 @@
+/* Small shared helpers for dates and the server's messages. */
+
+export const ROOM_TYPES = ['SGL', 'DBL', 'TWIN', 'TPL']
+export const CAPACITY = { SGL: 1, DBL: 2, TWIN: 2, TPL: 3 }
+
+/* "2027-03-12" -> "12.03.2027" (dates stay as written: no time zone shifts) */
+export function formatDate(iso) {
+  if (!iso) return ''
+  const [y, m, d] = iso.split('-')
+  return `${d}.${m}.${y}`
+}
+
+export function formatRange(from, to) {
+  if (!to || to === from) return formatDate(from)
+  return `${formatDate(from)} – ${formatDate(to)}`
+}
+
+export function todayIso() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+/* The server answers in English; show the office a sentence in its language. */
+const KNOWN = [
+  [/room is full/, 'errRoomFull'],
+  [/already has a room/, 'errAlreadyPlaced'],
+  [/gave only/, 'errQuota'],
+  [/before lowering the quota/, 'errQuotaBelowRooms'],
+  [/not on the trip/, 'errNotOnTrip'],
+  [/Too many people/, 'errTooMany'],
+  [/another hotel stay/, 'errOtherStay'],
+  [/Hotel name is required/, 'errHotelRequired'],
+  [/not set up/, 'errManagementNotSetUp'],
+]
+
+export function errorText(error, t) {
+  if (error instanceof TypeError) return t.serverUnavailable
+  if (error?.status === 502) return t.managementDown
+  if (error?.status === 422) return t.errInvalid
+  const detail = typeof error?.detail === 'string' ? error.detail : ''
+  const known = KNOWN.find(([pattern]) => pattern.test(detail))
+  return known ? t[known[1]] : t.errGeneric
+}

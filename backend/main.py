@@ -414,7 +414,8 @@ def get_stay_rooming(stay_id: int):
     placed_staff = {g["staff_id"] for g in guests if g["staff_id"] is not None}
     unassigned = [
         {"kind": "passenger", "passenger_id": pid, "booking_id": p["booking_id"], "name": p["full_name"],
-         "gender": p["gender"], "single_supplement": notes.get(pid, {}).get("single_supplement", False)}
+         "latin_name": p["latin_name"], "gender": p["gender"], "note": notes.get(pid, {}).get("note"),
+         "single_supplement": notes.get(pid, {}).get("single_supplement", False)}
         for pid, p in passengers.items() if pid not in placed_passengers
     ] + [
         {"kind": "staff", "staff_id": sid, "name": s["name"], "role": s["role"]}
@@ -429,6 +430,139 @@ def get_stay_rooming(stay_id: int):
         "unassigned": unassigned,
         "left_trip": [g for r in room_list for g in r["guests"] if g.get("left_trip")],
     }
+
+
+# ---- Auto-assign ----
+
+class AutoAssignData(BaseModel):
+    apply: bool = False
+
+
+def plan_rooming(connection, stay: dict, trip: dict) -> dict:
+    """Suggest rooms for everyone still without one. Uses empty rooms first,
+    then new rooms within the quota; never touches people already placed.
+      staff                      -> SGL (else TWIN, DBL)
+      paid single supplement     -> SGL
+      booking of 3               -> TPL (else a pair + one alone)
+      booking of 2               -> DBL (else TWIN)
+      booking of 4+              -> a TPL if the number is odd, the rest in pairs
+      people travelling alone    -> two of the same gender share a TWIN;
+                                    otherwise they wait for the office to decide
+    """
+    stay_id = stay["id"]
+    quota = quota_of(connection, stay_id)
+    rooms = connection.execute("SELECT id, room_type FROM rooms WHERE stay_id = %s ORDER BY id", (stay_id,)).fetchall()
+    guests = connection.execute("SELECT room_id, passenger_id, staff_id FROM room_guests WHERE stay_id = %s", (stay_id,)).fetchall()
+    staff = connection.execute("SELECT id, name, role FROM staff WHERE trip_id = %s ORDER BY id", (stay["trip_id"],)).fetchall()
+    supplements = {
+        n["passenger_id"]
+        for n in connection.execute(
+            "SELECT passenger_id FROM guest_notes WHERE trip_id = %s AND single_supplement", (stay["trip_id"],)
+        ).fetchall()
+    }
+
+    used_rooms = {g["room_id"] for g in guests}
+    empty = {t: [r["id"] for r in rooms if r["room_type"] == t and r["id"] not in used_rooms] for t in ROOM_TYPES}
+    new_left = {t: quota[t] - sum(1 for r in rooms if r["room_type"] == t) for t in ROOM_TYPES}
+    placed_passengers = {g["passenger_id"] for g in guests if g["passenger_id"] is not None}
+    placed_staff = {g["staff_id"] for g in guests if g["staff_id"] is not None}
+
+    plan, waiting = [], []
+
+    def take(*types):
+        for t in types:
+            if empty[t]:
+                return {"room_id": empty[t].pop(0), "room_type": t}
+            if new_left[t] > 0:
+                new_left[t] -= 1
+                return {"room_id": None, "room_type": t}
+        return None
+
+    def person(p):
+        return {"passenger_id": p["id"], "name": p["full_name"]}
+
+    def put(people, *types):
+        room = take(*types)
+        if room is None:
+            return False
+        plan.append({**room, "people": people})
+        return True
+
+    for s in staff:
+        if s["id"] not in placed_staff and not put([{"staff_id": s["id"], "name": s["name"], "role": s["role"]}], "SGL", "TWIN", "DBL"):
+            waiting.append({"staff_id": s["id"], "name": s["name"], "reason": "no_room"})
+
+    alone = []
+    for booking in trip.get("bookings", []):
+        group = [p for p in booking.get("passengers", []) if p["id"] not in placed_passengers]
+        rest = []
+        for p in group:
+            if p["id"] in supplements:
+                if not put([person(p)], "SGL"):
+                    waiting.append({**person(p), "reason": "no_single_room"})
+            else:
+                rest.append(p)
+
+        if len(rest) == 1:
+            alone.append(rest[0])
+            continue
+        chunks = []
+        if len(rest) == 3:
+            chunks = [rest]
+        elif len(rest) >= 2:
+            start = 3 if len(rest) % 2 else 0
+            chunks = ([rest[:3]] if start else []) + [rest[i:i + 2] for i in range(start, len(rest), 2)]
+        for chunk in chunks:
+            if len(chunk) == 3:
+                if put([person(p) for p in chunk], "TPL"):
+                    continue
+                if put([person(p) for p in chunk[:2]], "DBL", "TWIN"):
+                    alone.append(chunk[2])
+                    continue
+            elif put([person(p) for p in chunk], "DBL", "TWIN"):
+                continue
+            waiting.extend({**person(p), "reason": "no_room"} for p in chunk)
+
+    # People travelling alone: same gender share a TWIN, the rest wait
+    for gender in ("f", "m"):
+        same = [p for p in alone if p.get("gender") == gender]
+        while len(same) >= 2:
+            pair = [same.pop(0), same.pop(0)]
+            if not put([person(p) for p in pair], "TWIN"):
+                same[:0] = pair
+                break
+            for p in pair:
+                alone.remove(p)
+    waiting.extend({**person(p), "reason": "alone"} for p in alone)
+
+    return {"rooms": plan, "waiting": waiting}
+
+
+@app.post("/stays/{stay_id}/auto-assign")
+def auto_assign(stay_id: int, data: AutoAssignData):
+    """Suggest (apply = false) or save (apply = true) rooms for everyone still
+    without one. The suggestion is worked out again when saving."""
+    with get_connection() as connection:
+        stay = get_stay(connection, stay_id)
+    trip = management.fetch_trip(stay["trip_id"])
+
+    with get_connection() as connection:
+        if data.apply:
+            lock_writes(connection)
+        result = plan_rooming(connection, stay, trip)
+        if data.apply:
+            for room in result["rooms"]:
+                if room["room_id"] is None:
+                    room["room_id"] = connection.execute(
+                        "INSERT INTO rooms (stay_id, room_type) VALUES (%s, %s) RETURNING id", (stay_id, room["room_type"])
+                    ).fetchone()["id"]
+                for p in room["people"]:
+                    column, value = ("staff_id", p["staff_id"]) if "staff_id" in p else ("passenger_id", p["passenger_id"])
+                    connection.execute(
+                        f"INSERT INTO room_guests (room_id, stay_id, {column}) VALUES (%s, %s, %s)",
+                        (room["room_id"], stay_id, value),
+                    )
+    return {**result, "applied": data.apply}
 
 
 # ---- Rooms ----
@@ -525,6 +659,29 @@ def move_guest(guest_id: int, data: MoveData):
         return connection.execute(
             "UPDATE room_guests SET room_id = %s WHERE id = %s RETURNING *", (room["id"], guest_id)
         ).fetchone()
+
+
+class SwapData(BaseModel):
+    other_guest_id: int = Field(gt=0)
+
+
+@app.post("/room-guests/{guest_id}/swap")
+def swap_guests(guest_id: int, data: SwapData):
+    """Two people of the same hotel stay change rooms (works with full rooms)."""
+    with get_connection() as connection:
+        lock_writes(connection)
+        found = connection.execute(
+            "SELECT * FROM room_guests WHERE id IN (%s, %s)", (guest_id, data.other_guest_id)
+        ).fetchall()
+        guests = {g["id"]: g for g in found}
+        if guest_id not in guests or data.other_guest_id not in guests or guest_id == data.other_guest_id:
+            raise HTTPException(status_code=404, detail="Placement not found")
+        first, second = guests[guest_id], guests[data.other_guest_id]
+        if first["stay_id"] != second["stay_id"]:
+            raise HTTPException(status_code=400, detail="The room is in another hotel stay")
+        connection.execute("UPDATE room_guests SET room_id = %s WHERE id = %s", (second["room_id"], first["id"]))
+        connection.execute("UPDATE room_guests SET room_id = %s WHERE id = %s", (first["room_id"], second["id"]))
+    return {"swapped": [guest_id, data.other_guest_id]}
 
 
 @app.delete("/room-guests/{guest_id}")

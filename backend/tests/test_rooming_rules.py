@@ -242,3 +242,26 @@ def test_backup_holds_every_rooming_table(client, auth, tmp_path):
     assert set(backup_db.TABLES) <= set(data)
     assert data["_meta"]["counts"]["room_guests"] == 1
     assert data["room_guests"][0]["passenger_id"] == 1
+
+
+def test_two_people_in_full_rooms_can_swap(client, auth):
+    stay = new_stay(client, auth, {"DBL": 2})
+    first, second = new_room(client, auth, stay, "DBL"), new_room(client, auth, stay, "DBL")
+    a = place(client, auth, first, passenger_id=1).json()
+    place(client, auth, first, passenger_id=2)
+    b = place(client, auth, second, passenger_id=3).json()
+    place(client, auth, second, passenger_id=4)
+
+    response = client.post(f"/room-guests/{a['id']}/swap", headers=auth, json={"other_guest_id": b["id"]})
+    assert response.status_code == 200, response.text
+    rooms = {r["id"]: sorted(g["passenger_id"] for g in r["guests"])
+             for r in client.get(f"/stays/{stay['id']}", headers=auth).json()["rooms"]}
+    assert rooms == {first["id"]: [2, 3], second["id"]: [1, 4]}
+
+
+def test_swap_only_inside_one_hotel(client, auth):
+    one, two = new_stay(client, auth, {"DBL": 1}), new_stay(client, auth, {"DBL": 1})
+    a = place(client, auth, new_room(client, auth, one, "DBL"), passenger_id=1).json()
+    b = place(client, auth, new_room(client, auth, two, "DBL"), passenger_id=3).json()
+    response = client.post(f"/room-guests/{a['id']}/swap", headers=auth, json={"other_guest_id": b["id"]})
+    assert response.status_code == 400

@@ -6,22 +6,24 @@ Read this file at the start of every session. See `README.md` for the idea, plan
 A cozy rooming-list app for Enev Group. It reads trips, bookings and passengers from **Enev Group Management** (`viktoryia-eneva/enev-group-management`, PostgreSQL on Supabase), lets the office assign people (and staff: guide, escort, driver) to SGL / DBL / TWIN / TPL rooms in a symbolic hotel view or a plain list view, and exports a printable rooming list for the hotel.
 
 ## Status
-Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch `rooming-door` there), backend skeleton done; the frontend is next. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). The build plan is in `docs/PLAN.md`: follow its steps in order and tick off what is done there.
+Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch `rooming-door` there), backend and the list-view frontend built (Step 3); exports are next. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). The build plan is in `docs/PLAN.md`: follow its steps in order and tick off what is done there.
 
 ## Map
 | Path | What |
 | --- | --- |
-| `backend/main.py` | API routes and the rooming rules (capacity, one bed per person per stay, quota, "left the trip") |
+| `backend/main.py` | API routes and the rooming rules (capacity, one bed per person per stay, quota, "left the trip", auto-assign, swap) |
 | `backend/database.py` | The `rooming` schema and idempotent migrations; never touches Management's tables |
 | `backend/management_client.py` | The only place that talks to Management (its read-only door, `X-API-Key`) |
 | `backend/auth.py` | Same as Management's: shared password (Argon2), JWT, login rate limit |
 | `backend/backup_db.py` | Daily JSON backup of the rooming tables |
 | `backend/setup_secrets.py` | Creates `backend/local-secrets.txt` from Management's (never printed) |
 | `backend/local-secrets.txt`, `backend/backups/` | Secrets and client data – git-ignored, never read aloud or commit |
+| `frontend/` | React 19 + Vite: login, trip picker, staff, hotels, quota, list view with warnings (`src/pages/`); `src/api.js` is the only place that calls the API; words in `src/translations.js` (bg + en) |
 | `design/` | The agreed look: 3D hotel sketch, Blender source and export script |
 
 ## Commands
 - Run the API: `start.bat` (API on :8002, docs at /docs). Management must run too (its `start.bat`, :8001).
+- Run the frontend: `cd frontend; npm run dev` (:5174, talks to :8002). Before finishing a frontend change: `npm run lint` and `npm run build`.
 - Before finishing a backend change: `cd backend; .venv\Scripts\python -m pytest -q tests`. The tests use the TEST database (`ENEV_TEST_DATABASE_URL`) in the `rooming_pytest` schema and a fake Management; they never call the real one. Add a test for every new rule.
 - The first run against the real database creates the `rooming` schema there: ask the owner before that.
 
