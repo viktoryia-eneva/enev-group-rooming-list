@@ -4,6 +4,8 @@ import { useFeedback } from '../feedbackContext'
 import { CAPACITY, ROOM_TYPES, errorText, roomNames } from '../format'
 import { colorFor, groupByBooking, groupLabel, moveGroup, swapPeople } from '../rooming'
 import { translations } from '../translations'
+import { SleepingCat } from '../SleepingCat'
+import { GuideLinkCard } from './GuideLink'
 import { ListsCard } from './Lists'
 
 const HotelView = lazy(() => import('../hotel3d/HotelView'))
@@ -122,6 +124,7 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
       )}
 
       <ListsCard stayId={stayId} t={t} waiting={data.unassigned.length} />
+      <GuideLinkCard stayId={stayId} t={t} />
 
       {openRoom && (
         <RoomDialog
@@ -266,7 +269,7 @@ function RoomsBoard({ data, names, t, run, onRoom, onNote }) {
   return (
     <div className={`board ${picked ? 'picking' : ''}`}>
       <p className={`status ${unassigned.length ? 'wait' : 'ok'}`} role="status">
-        {unassigned.length ? t.waitingN.replace('{n}', unassigned.length) : t.allHome}
+        {unassigned.length ? t.waitingN.replace('{n}', unassigned.length) : <><SleepingCat />{t.allHome}</>}
       </p>
       <p className="muted small">{t.pickHint}</p>
 
@@ -316,6 +319,7 @@ function RoomsBoard({ data, names, t, run, onRoom, onNote }) {
 
 function PersonChip({ group, t, picked, onClick }) {
   const first = group.people[0]
+  const checkedIn = group.people.filter((p) => p.checked_in_at).length
   return (
     <button type="button" className={`chip ${picked ? 'picked' : ''}`} aria-pressed={picked} onClick={onClick}>
       <span className="dot" style={{ background: colorFor(first) }} />
@@ -324,6 +328,9 @@ function PersonChip({ group, t, picked, onClick }) {
       {first.kind === 'staff' && <span className="role-tag">{t[`role_${first.role}`]}</span>}
       {group.people.some((p) => p.single_supplement) && <span className="badge">{t.supplementBadge}</span>}
       {group.people.some((p) => p.left_trip) && <span className="badge red">{t.leftTripBadge}</span>}
+      {checkedIn > 0 && (
+        <span className="checked-mark" title={t.checkedIn}>✓{checkedIn < group.people.length && ` ${checkedIn}/${group.people.length}`}</span>
+      )}
       {group.people.some((p) => p.note) && <span className="note-mark" title={group.people.map((p) => p.note).filter(Boolean).join(' · ')}>✎</span>}
       </span>
     </button>

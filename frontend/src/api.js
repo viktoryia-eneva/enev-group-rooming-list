@@ -40,3 +40,15 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (!response.ok) throw new ApiError(response.status, data?.detail)
   return data
 }
+
+/* The guide's screen: no login, the link's own token instead. */
+export async function guideApi(token, path, { method = 'GET', body } = {}) {
+  const headers = { 'X-Guide-Token': token }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const response = await fetch(`${API_URL}${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw new ApiError(response.status, data?.detail)
+  return data
+}

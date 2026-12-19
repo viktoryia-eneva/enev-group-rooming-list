@@ -188,8 +188,10 @@ export class HotelScene {
   /* rooms: [{ id, room_type, ...anything the plates need }], in the order to build.
      The hotel is rebuilt when the set of rooms changes; otherwise only the
      plates and lights change. hotelName: the glowing sign. */
-  show(rooms, { hotelName, subtitle, animate }) {
+  show(rooms, { hotelName, subtitle, animate, allHome = false }) {
     if (!this.templates || this.disposed) return
+    // Everyone has a bed: the whole hotel glows a little warmer
+    this.allHome = allHome && rooms.length > 0
     const key = rooms.map((r) => `${r.id}:${r.room_type}`).join(',') + `|${colsFor(rooms.length)}`
     if (key !== this.layoutKey) {
       this.layoutKey = key
@@ -468,7 +470,8 @@ export class HotelScene {
       this.placeRoom(r, t)
       const level = this.lightLevel(r, t)
       if (level < 1) allLit = false
-      this.setLight(r, r.lit ? level : 0)
+      const warm = this.allHome ? 1.18 + (this.reduceMotion ? 0 : 0.1 * Math.sin(now / 900 + (Number(r.no) || 0))) : 1
+      this.setLight(r, r.lit ? level * warm : 0)
       if (level > 0.5 && r.label && !r.shown) {
         r.shown = true
         r.label.element.classList.add('show')

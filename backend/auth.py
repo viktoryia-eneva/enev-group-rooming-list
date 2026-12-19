@@ -1,6 +1,8 @@
 
-import os
+import hashlib
 import hmac
+import os
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -13,6 +15,16 @@ password_hash = PasswordHash.recommended()
 
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 8
+
+
+def new_guide_token() -> tuple[str, bytes]:
+    """The secret for a guide's link, and the hash that is stored."""
+    token = secrets.token_urlsafe(32)
+    return token, guide_token_hash(token)
+
+
+def guide_token_hash(token: str) -> bytes:
+    return hashlib.sha256(token.encode("utf-8")).digest()
 
 
 def hash_password(password: str) -> str:

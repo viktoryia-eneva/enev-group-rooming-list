@@ -16,7 +16,9 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
+from datetime import date, datetime, time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,13 +30,15 @@ import management_client as management
 from auth import (
     clear_failed_logins,
     create_access_token,
+    guide_token_hash,
     login_retry_after,
+    new_guide_token,
     record_failed_login,
     verify_access_token,
     verify_main_password,
 )
 from backup_db import make_backup
-from database import CAPACITY, ROOM_TYPES, close_pool, create_tables, get_connection, lock_writes
+from database import CAPACITY, NOW_TEXT, ROOM_TYPES, close_pool, create_tables, get_connection, lock_writes
 
 BACKUP_EVERY_SECONDS = 24 * 60 * 60
 DATE = r"^\d{4}-\d{2}-\d{2}$"
@@ -93,7 +97,8 @@ if DOCS_ENABLED:
 
 @app.middleware("http")
 async def protect_api(request, call_next):
-    if request.method == "OPTIONS" or request.url.path in PUBLIC_PATHS:
+    # /guide/… checks the guide's own link instead of the office login
+    if request.method == "OPTIONS" or request.url.path in PUBLIC_PATHS or request.url.path.startswith("/guide/"):
         return await call_next(request)
 
     scheme, separator, token = request.headers.get("Authorization", "").partition(" ")
@@ -112,7 +117,7 @@ app.add_middleware(
     ) if o],
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-Guide-Token"],
     # Content-Disposition: the page reads the Excel file's name from it
     expose_headers=["Retry-After", "Content-Disposition"],
 )
@@ -445,7 +450,7 @@ def load_rooming(stay_id: int) -> tuple[dict, dict]:
         if g["staff_id"] is not None:
             s = staff[g["staff_id"]]
             return {"guest_id": g["id"], "kind": "staff", "staff_id": s["id"], "name": s["name"], "role": s["role"],
-                    "phone": s["phone"]}
+                    "phone": s["phone"], "checked_in_at": g["checked_in_at"]}
         p = passengers.get(g["passenger_id"])
         note = notes.get(g["passenger_id"], {})
         return {
@@ -459,6 +464,7 @@ def load_rooming(stay_id: int) -> tuple[dict, dict]:
             "left_trip": p is None,
             "note": note.get("note"),
             "single_supplement": note.get("single_supplement", False),
+            "checked_in_at": g["checked_in_at"],
         }
 
     room_list = []
@@ -805,6 +811,177 @@ def set_note(trip_id: int, passenger_id: int, data: NoteData):
             """,
             (trip_id, passenger_id, clean(data.note), data.single_supplement),
         ).fetchone()
+
+
+# ---- The guide's link and check-in (like Bus Check) ----
+# The office makes one link per hotel stay and sends it to the guide. The
+# guide opens it without a password and sees only that hotel: who sleeps
+# where and the booking phones, and ticks people off at check-in. Only a
+# SHA-256 of the token is stored. A link stops working at the end of the
+# check-out day (Sofia time), when a new link is made, or when the office
+# stops it.
+
+SOFIA = ZoneInfo("Europe/Sofia")
+
+
+def stay_end(stay: dict) -> datetime | None:
+    last = None
+    for text in (stay.get("check_out"), stay.get("check_in")):
+        try:
+            last = date.fromisoformat((text or "")[:10])
+            break
+        except ValueError:
+            continue
+    return datetime.combine(last, time(23, 59, 59), SOFIA) if last else None
+
+
+def link_status(connection, stay: dict) -> dict:
+    link = connection.execute(
+        "SELECT created_at FROM guide_links WHERE stay_id = %s AND revoked_at IS NULL ORDER BY id DESC LIMIT 1",
+        (stay["id"],),
+    ).fetchone()
+    end = stay_end(stay)
+    return {
+        "active": link is not None and end is not None and end > datetime.now(SOFIA),
+        "created_at": link["created_at"] if link else None,
+        "expires_at": end.isoformat() if end else None,
+    }
+
+
+@app.get("/stays/{stay_id}/guide-link")
+def get_guide_link(stay_id: int):
+    with get_connection() as connection:
+        return link_status(connection, get_stay(connection, stay_id))
+
+
+@app.post("/stays/{stay_id}/guide-link", status_code=201)
+def make_guide_link(stay_id: int):
+    """A new link for the guide; the old one stops working. The token is
+    shown once, here; the page puts it after "#" so it never reaches a server log."""
+    with get_connection() as connection:
+        stay = get_stay(connection, stay_id)
+        end = stay_end(stay)
+        if end is None:
+            raise HTTPException(status_code=409, detail="The hotel has no dates")
+        if end <= datetime.now(SOFIA):
+            raise HTTPException(status_code=409, detail="The stay is over")
+        connection.execute(f"UPDATE guide_links SET revoked_at = ({NOW_TEXT}) WHERE stay_id = %s AND revoked_at IS NULL", (stay_id,))
+        token, token_hash = new_guide_token()
+        connection.execute("INSERT INTO guide_links (stay_id, token_hash) VALUES (%s, %s)", (stay_id, token_hash))
+        return {**link_status(connection, stay), "token": token}
+
+
+@app.delete("/stays/{stay_id}/guide-link")
+def stop_guide_link(stay_id: int):
+    with get_connection() as connection:
+        stay = get_stay(connection, stay_id)
+        connection.execute(f"UPDATE guide_links SET revoked_at = ({NOW_TEXT}) WHERE stay_id = %s AND revoked_at IS NULL", (stay_id,))
+        return link_status(connection, stay)
+
+
+def require_guide(request: Request, x_guide_token: str | None = Header(default=None)) -> dict:
+    """The stay of a working guide link. Wrong tokens count like wrong passwords."""
+    client = client_address(request)
+    wait = login_retry_after(client)
+    if wait:
+        raise HTTPException(status_code=429, detail="Too many failed attempts", headers={"Retry-After": str(wait)})
+    stay = None
+    if x_guide_token and len(x_guide_token) <= 100:
+        with get_connection() as connection:
+            stay = connection.execute(
+                """
+                SELECT s.* FROM guide_links g JOIN stays s ON s.id = g.stay_id
+                WHERE g.token_hash = %s AND g.revoked_at IS NULL
+                """,
+                (guide_token_hash(x_guide_token),),
+            ).fetchone()
+        end = stay_end(stay) if stay else None
+        if end is None or end <= datetime.now(SOFIA):
+            stay = None
+    if stay is None:
+        record_failed_login(client)
+        raise HTTPException(status_code=401, detail="This link is no longer active")
+    return stay
+
+
+class CheckInData(BaseModel):
+    checked: bool
+
+
+def set_check_in(stay_id: int, guest_id: int, checked: bool, by: str) -> dict:
+    with get_connection() as connection:
+        guest = connection.execute(
+            f"""
+            UPDATE room_guests
+            SET checked_in_at = CASE WHEN %s THEN COALESCE(checked_in_at, ({NOW_TEXT})) END,
+                checked_in_by = CASE WHEN %s THEN COALESCE(checked_in_by, %s) END
+            WHERE id = %s AND stay_id = %s
+            RETURNING id, checked_in_at, checked_in_by
+            """,
+            (checked, checked, by, guest_id, stay_id),
+        ).fetchone()
+    if guest is None:
+        raise HTTPException(status_code=404, detail="Guest not found")
+    return guest
+
+
+@app.put("/room-guests/{guest_id}/check-in")
+def office_check_in(guest_id: int, data: CheckInData):
+    with get_connection() as connection:
+        row = connection.execute("SELECT stay_id FROM room_guests WHERE id = %s", (guest_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Guest not found")
+    return set_check_in(row["stay_id"], guest_id, data.checked, "office")
+
+
+@app.get("/guide/stay")
+def guide_stay(stay: dict = Depends(require_guide)):
+    """What the guide sees: the hotel, the rooms with names, booking phones
+    and check-in ticks, and who has no room yet. No EGN, no gender."""
+    rooming, trip = load_rooming(stay["id"])
+    phones = {b["id"]: b.get("phone") or None for b in trip.get("bookings", [])}
+    names = room_names(rooming["rooms"])
+
+    def person(g):
+        return {
+            "guest_id": g.get("guest_id"),
+            "kind": g["kind"],
+            "name": g.get("name"),
+            "role": g.get("role"),
+            "phone": g.get("phone") if g["kind"] == "staff" else phones.get(g.get("booking_id")),
+            "note": g.get("note"),
+            "left_trip": g.get("left_trip", False),
+            "checked_in": bool(g.get("checked_in_at")),
+        }
+
+    return {
+        "hotel": stay["hotel"],
+        "check_in": stay["check_in"],
+        "check_out": stay["check_out"],
+        "trip": rooming["trip"].get("destination"),
+        "expires_at": stay_end(stay).isoformat(),
+        "rooms": [
+            {"name": names[r["id"]], "room_type": r["room_type"], "number": r["number"],
+             "guests": [person(g) for g in r["guests"]]}
+            for r in sorted(rooming["rooms"], key=lambda r: (ROOM_TYPES.index(r["room_type"]), r["id"]))
+        ],
+        "without_room": [p.get("name") for p in rooming["unassigned"]],
+    }
+
+
+@app.put("/guide/room-guests/{guest_id}/check-in")
+def guide_check_in(guest_id: int, data: CheckInData, stay: dict = Depends(require_guide)):
+    return set_check_in(stay["id"], guest_id, data.checked, "guide")
+
+
+def room_names(rooms: list[dict]) -> dict[int, str]:
+    """"SGL 1", "DBL 2" … or "DBL №214" when the hotel's number is known (as on the page)."""
+    counters: dict[str, int] = {}
+    names = {}
+    for room in sorted(rooms, key=lambda r: r["id"]):
+        counters[room["room_type"]] = counters.get(room["room_type"], 0) + 1
+        names[room["id"]] = f"{room['room_type']} №{room['number']}" if room["number"] else f"{room['room_type']} {counters[room['room_type']]}"
+    return names
 
 
 # ---- Login (the same shared office password as Management) ----

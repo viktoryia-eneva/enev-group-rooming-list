@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './app.css'
 import App from './App.jsx'
+import Guide from './pages/Guide.jsx'
 
 // Makes the app installable and quick to open (built app only;
 // during development it would hide fresh changes)
@@ -16,6 +17,7 @@ if ('serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    {/* /g#token: the guide's screen, opened from the office's link */}
+    {location.pathname === '/g' ? <Guide /> : <App />}
   </StrictMode>,
 )

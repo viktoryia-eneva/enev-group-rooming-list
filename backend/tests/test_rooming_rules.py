@@ -172,6 +172,7 @@ def test_staff_get_a_room_like_anyone_else(client, auth):
     assert rooming["rooms"][0]["guests"][0] == {
         "guest_id": rooming["rooms"][0]["guests"][0]["guest_id"],
         "kind": "staff", "staff_id": guide["id"], "name": "Стефка Иванова", "role": "guide", "phone": "0888111222",
+        "checked_in_at": None,
     }
     assert client.post(f"/trips/{TRIP_ID}/staff", headers=auth, json={"role": "chef", "name": "X"}).status_code == 422
 

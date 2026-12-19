@@ -125,4 +125,9 @@ Ready in the repo: `render.yaml` (API + static site, like Bus Check; secrets onl
 
 ## After the first version
 
-From `README.md` → "Later": roommate matching for solo travellers, copying rooming to the next hotel of a tour, "what changed since it was sent", the guide's check-in view on the phone, the small cozy touches.
+From `README.md` → "Later": roommate matching for solo travellers, copying rooming to the next hotel of a tour, "what changed since it was sent".
+
+Done before going live:
+- **Simpler rooming page:** three steps – the hotel's rooms with − / + (rooms follow the quota), one button that places everyone it can, then tap a person and a room (or another person to swap). Shared moving code for the list and the 3D hotel in `frontend/src/rooming.js`.
+- **Guide's link (like Bus Check):** the office makes one link per hotel stay (`POST /stays/{id}/guide-link`, only a SHA-256 of the token is stored, a new link stops the old one, it ends after the check-out day, Sofia time). The guide opens `/g#token` on the phone without a password: one hotel, rooms with names and booking phones, a tick per person at check-in (`room_guests.checked_in_at/by`). No EGN, no gender. Wrong tokens count like wrong passwords. The office sees the ticks on the chips.
+- **Cozy touches:** a sleeping cat when everyone has a bed, and the 3D hotel glows a little warmer.

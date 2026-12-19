@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ROOM_TYPES, formatRange, roomNames } from '../format'
+import { SleepingCat } from '../SleepingCat'
 import { colorFor, groupByBooking, moveGroup as move } from '../rooming'
 
 /* The 3D hotel of one stay: the same rooming as the list, shown as a building.
@@ -70,6 +71,7 @@ export default function HotelView({ data, names, t, run }) {
       hotelName: data.stay.hotel,
       subtitle: formatRange(data.stay.check_in, data.stay.check_out),
       animate: !shownOnce.current,
+      allHome: data.unassigned.length === 0,
     })
     shownOnce.current = true
   }, [status, data, t])
@@ -130,7 +132,7 @@ export default function HotelView({ data, names, t, run }) {
         <section className={`hotel-lobby ${drag?.toLobby && drag.group.from !== null ? 'drop' : ''}`} aria-labelledby="lobby-title">
           <h3 id="lobby-title">{t.lobby} <span className="muted">· {unassigned.length}</span></h3>
           {lobbyGroups.length === 0
-            ? <p className="alert ok">{rooms.length ? t.everyoneHome : t.setQuotaFirst}</p>
+            ? <p className="alert ok">{rooms.length ? <><SleepingCat />{t.everyoneHome}</> : t.setQuotaFirst}</p>
             : <ul className="chips">{lobbyGroups.map((g) => <li key={g.key}><PersonChip {...chipProps(g)} /></li>)}</ul>}
           <p className="muted small">{t.hotelDragHint}</p>
         </section>
