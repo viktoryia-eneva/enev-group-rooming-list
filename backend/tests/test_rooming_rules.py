@@ -265,3 +265,30 @@ def test_swap_only_inside_one_hotel(client, auth):
     b = place(client, auth, new_room(client, auth, two, "DBL"), passenger_id=3).json()
     response = client.post(f"/room-guests/{a['id']}/swap", headers=auth, json={"other_guest_id": b["id"]})
     assert response.status_code == 400
+
+
+def test_the_same_person_is_not_added_to_the_staff_twice(client, auth):
+    first = client.post(f"/trips/{TRIP_ID}/staff", headers=auth, json={"role": "guide", "name": "Стефка Иванова"})
+    assert first.status_code == 201
+    again = client.post(f"/trips/{TRIP_ID}/staff", headers=auth, json={"role": "escort", "name": "  стефка иванова "})
+    assert again.status_code == 409
+    assert "already in the staff" in again.json()["detail"]
+
+
+def test_rooms_can_follow_the_quota(client, auth):
+    stay = new_stay(client, auth)
+    url = f"/stays/{stay['id']}/quota?rooms=follow"
+    assert client.put(url, headers=auth, json={"SGL": 1, "DBL": 2, "TWIN": 0, "TPL": 0}).status_code == 200
+    rooms = client.get(f"/stays/{stay['id']}", headers=auth).json()["rooms"]
+    assert sorted(r["room_type"] for r in rooms) == ["DBL", "DBL", "SGL"]
+
+    # Lowering removes an empty room, never one with people in it
+    dbl = [r for r in rooms if r["room_type"] == "DBL"]
+    assert place(client, auth, dbl[0], passenger_id=1).status_code == 201
+    assert client.put(url, headers=auth, json={"SGL": 1, "DBL": 1, "TWIN": 0, "TPL": 0}).status_code == 200
+    rooms = client.get(f"/stays/{stay['id']}", headers=auth).json()["rooms"]
+    assert [r["id"] for r in rooms if r["room_type"] == "DBL"] == [dbl[0]["id"]]
+
+    refused = client.put(url, headers=auth, json={"SGL": 1, "DBL": 0, "TWIN": 0, "TPL": 0})
+    assert refused.status_code == 400
+    assert "before lowering the quota" in refused.json()["detail"]

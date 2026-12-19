@@ -345,13 +345,33 @@ def delete_stay(stay_id: int):
 
 
 @app.put("/stays/{stay_id}/quota")
-def set_quota(stay_id: int, data: QuotaData):
+def set_quota(stay_id: int, data: QuotaData, rooms: str | None = None):
+    """Save how many rooms of each type the hotel gave. With ?rooms=follow
+    (the simple page) the rooms follow the quota: missing ones are made empty,
+    extra empty ones are removed; rooms with people are never removed."""
     quota = data.model_dump()
+    follow = rooms == "follow"
     with get_connection() as connection:
         lock_writes(connection)
         get_stay(connection, stay_id)
         for room_type, count in quota.items():
             existing = rooms_of_type(connection, stay_id, room_type)
+            if follow and existing > count:
+                connection.execute(
+                    """
+                    DELETE FROM rooms WHERE id IN (
+                        SELECT r.id FROM rooms r
+                        WHERE r.stay_id = %s AND r.room_type = %s
+                          AND NOT EXISTS (SELECT 1 FROM room_guests g WHERE g.room_id = r.id)
+                        ORDER BY r.id DESC LIMIT %s)
+                    """,
+                    (stay_id, room_type, existing - count),
+                )
+                existing = rooms_of_type(connection, stay_id, room_type)
+            if follow and existing < count:
+                for _ in range(count - existing):
+                    connection.execute("INSERT INTO rooms (stay_id, room_type) VALUES (%s, %s)", (stay_id, room_type))
+                existing = count
             if existing > count:
                 raise HTTPException(
                     status_code=400,
@@ -735,6 +755,12 @@ def remove_guest(guest_id: int):
 def add_staff(trip_id: int, data: StaffData):
     management.fetch_trip(trip_id)            # 404 when Management has no such trip
     with get_connection() as connection:
+        twin = connection.execute(
+            "SELECT 1 FROM staff WHERE trip_id = %s AND lower(trim(name)) = lower(%s)",
+            (trip_id, data.name.strip()),
+        ).fetchone()
+        if twin:
+            raise HTTPException(status_code=409, detail="This person is already in the staff")
         return connection.execute(
             "INSERT INTO staff (trip_id, role, name, phone) VALUES (%s, %s, %s, %s) RETURNING *",
             (trip_id, data.role, data.name.strip(), clean(data.phone)),

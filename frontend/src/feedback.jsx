@@ -26,7 +26,8 @@ export function FeedbackProvider({ language, children }) {
 
   const showToast = useCallback((message, type) => {
     const id = nextId++
-    setToasts((list) => [...list, { id, message, type }])
+    // The same message is not shown twice, and at most three stay on screen
+    setToasts((list) => [...list.filter((toast) => toast.message !== message), { id, message, type }].slice(-3))
   }, [])
 
   const notify = useCallback((message, type = 'success') => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../api'
 import { ROOM_TYPES, formatRange, roomNames } from '../format'
+import { colorFor, groupByBooking, moveGroup as move } from '../rooming'
 
 /* The 3D hotel of one stay: the same rooming as the list, shown as a building.
    People are moved by dragging (mouse or finger) a chip from the lobby or from
@@ -22,35 +22,12 @@ export default function HotelView({ data, names, t, run }) {
   const selected = rooms.find((r) => r.id === roomId) ?? null
 
   /* Who moves together: the people of one booking in the same place. */
-  const lobbyGroups = groupByBooking(unassigned.map((p) => ({ ...p, from: null })))
+  const lobbyGroups = groupByBooking(unassigned)
 
   async function moveGroup(group, toRoomId) {
     setPicked(null)
-    if (toRoomId === group.from) return
-    if (toRoomId === null) {
-      // Back to the lobby
-      await run(async () => {
-        for (const p of group.people) await api(`/room-guests/${p.guest_id}`, { method: 'DELETE' })
-      }, t.takenOut)
-      return
-    }
-    const room = rooms.find((r) => r.id === toRoomId)
-    const free = room.capacity - room.guests.length
-    const people = group.people.length > free && free > 0 ? group.people.slice(0, free) : group.people
-    const label = people.map((p) => p.name).join(', ')
-    await run(async () => {
-      for (const p of people) {
-        if (p.guest_id) {
-          await api(`/room-guests/${p.guest_id}`, { method: 'PUT', body: { room_id: toRoomId } })
-        } else {
-          await api(`/rooms/${toRoomId}/guests`, {
-            method: 'POST',
-            body: p.kind === 'staff' ? { staff_id: p.staff_id } : { passenger_id: p.passenger_id },
-          })
-        }
-      }
-    }, t.placed.replace('{name}', label))
-    setRoomId(toRoomId)
+    await move({ run, t, rooms }, group, toRoomId)
+    if (toRoomId !== null) setRoomId(toRoomId)
   }
 
   // The scene lives outside React: made once, fed the rooming after each change
@@ -168,7 +145,7 @@ export default function HotelView({ data, names, t, run }) {
               ? <p className="muted small">{t.emptyRoom}</p>
               : (
                 <ul className="chips">
-                  {groupByBooking(selected.guests.map((g) => ({ ...g, from: selected.id }))).map((g) => (
+                  {groupByBooking(selected.guests, selected.id).map((g) => (
                     <li key={g.key}>
                       <PersonChip {...chipProps(g)} />
                       <button
@@ -208,31 +185,12 @@ function PersonChip({ group, t, picked, onPointerDown, onTap }) {
       onPointerDown={onPointerDown}
       onClick={onTap}
     >
-      <span className="dot" style={{ background: first.kind === 'staff' ? 'var(--gold)' : colorFor(first.booking_id) }} />
+      <span className="dot" style={{ background: colorFor(first) }} />
       {group.people.map((p) => p.name ?? `#${p.passenger_id}`).join(' · ')}
       {first.kind === 'staff' && <span className="role-tag">{t[`role_${first.role}`]}</span>}
       {group.people.some((p) => p.single_supplement) && <span className="badge">{t.supplementBadge}</span>}
     </button>
   )
-}
-
-function groupByBooking(people) {
-  const groups = []
-  for (const person of people) {
-    const key = person.kind === 'staff'
-      ? `staff-${person.staff_id}`
-      : `b${person.booking_id}-${person.from ?? 'lobby'}`
-    const group = groups.find((g) => g.key === key)
-    if (group) group.people.push(person)
-    else groups.push({ key, from: person.from, people: [person] })
-  }
-  return groups
-}
-
-/* A calm colour per booking, the same every time. */
-const BOOKING_COLORS = ['#3f7d5c', '#8a4f7d', '#b0533f', '#4f7fa8', '#c08a3e', '#7d5a9c', '#5c8f8f', '#5f8a3a', '#a86a8a', '#6a7fb0']
-function colorFor(bookingId) {
-  return BOOKING_COLORS[Math.abs(Number(bookingId) || 0) % BOOKING_COLORS.length]
 }
 
 /* Loads three.js and the models only when the hotel view is opened. */
@@ -283,7 +241,7 @@ function plateFor(room, { t }) {
     full.append(el('span', 'who', t.emptyRoom))
   } else {
     const staff = g.find((p) => p.kind === 'staff')
-    dot.style.background = staff ? 'var(--gold)' : colorFor(g[0].booking_id)
+    dot.style.background = colorFor(staff ?? g[0])
     line.append(el('span', 'name', g.map((p) => firstName(p.name)).join(' · ')))
     for (const p of g) full.append(el('span', 'who', p.kind === 'staff' ? `${p.name} · ${t[`role_${p.role}`]}` : (p.name ?? `#${p.passenger_id}`)))
     const supplement = room.room_type !== 'SGL' && g.find((p) => p.single_supplement)

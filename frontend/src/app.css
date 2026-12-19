@@ -172,7 +172,8 @@ input:user-invalid { border-color: var(--red); }
 .inline-form .full { flex-basis: 100%; }
 
 .staff-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
-.staff-list li { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.staff-list li { display: flex; align-items: center; gap: 0.6rem; }
+.staff-who { flex: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; column-gap: 0.6rem; }
 .role-tag {
   display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.75rem;
   background: #e6ecf4; color: var(--navy-soft); margin-inline: 0.35rem;
@@ -341,6 +342,60 @@ body.printing { overflow: hidden; }
 .print-sheet td:first-child { inline-size: 2.5rem; color: var(--muted); }
 .print-totals { margin-top: 0.75rem; }
 
+/* ---- The simple rooming page: three steps ---- */
+
+.step h2 { display: flex; align-items: center; gap: 0.6rem; }
+.step-no {
+  display: inline-grid; place-items: center; flex: none; inline-size: 1.8rem; block-size: 1.8rem; border-radius: 50%;
+  background: var(--navy); color: #fff; font-size: 0.95rem;
+}
+.btn.big { justify-self: stretch; padding-block: 0.8rem; font-size: 1.05rem; }
+
+.steppers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.steppers li { display: grid; justify-items: center; gap: 0.15rem; padding: 0.6rem; border-radius: 12px; background: var(--paper); }
+.steppers small { font-size: 0.75rem; text-align: center; }
+.stepper { display: flex; align-items: center; gap: 0.5rem; }
+.stepper output { min-inline-size: 2ch; text-align: center; font-size: 1.4rem; font-weight: 700; color: var(--navy); }
+.stepper .icon-btn { background: #fff; border: 1px solid var(--line); color: var(--navy); font-size: 1.3rem; }
+.stepper .icon-btn[aria-disabled="true"] { opacity: 0.4; }
+
+.board { display: grid; gap: 0.75rem; }
+.status { font-weight: 600; }
+.status.wait { color: var(--amber); }
+.status.ok { color: var(--green); }
+.pick-bar {
+  position: sticky; inset-block-end: 0.75rem; z-index: 5; display: grid; gap: 0.4rem;
+  padding: 0.7rem 0.9rem; border-radius: 14px; background: var(--navy); color: #fff;
+  box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.5);
+}
+.pick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
+.pick-bar .link-btn { color: var(--gold-soft); }
+.pick-bar .btn.ghost { color: #fff; }
+.pick-bar .btn:not(.ghost) { color: var(--navy); }
+.waiting { padding: 0.75rem; border-radius: 12px; border: 1px dashed var(--line); }
+
+.rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.room-row {
+  position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;
+  padding: 0.5rem 0.65rem; border-radius: 12px; background: #fff; border: 1px solid var(--line);
+}
+.room-row.empty { border-style: dashed; background: transparent; }
+.room-row.full { border-inline-start: 4px solid var(--green); }
+.room-row.partial { border-inline-start: 4px solid #e0a63a; }
+.room-row.target { border: 2px solid var(--gold); background: var(--gold-soft); }
+.room-target { position: absolute; inset: 0; z-index: 0; border: 0; border-radius: inherit; background: transparent; cursor: copy; }
+.room-row > :not(.room-target) { position: relative; z-index: 1; }
+.room-name {
+  border: 0; background: none; padding: 0.2rem 0.1rem; cursor: pointer; font-weight: 700; color: var(--navy);
+  text-decoration: underline dotted; text-underline-offset: 3px; min-inline-size: 4.5rem; text-align: start;
+}
+.room-row .chips { flex: 1; min-inline-size: 0; }
+.room-row .free { font-size: 0.8rem; }
+.note-mark { color: var(--gold); }
+.board .chip { cursor: pointer; flex-wrap: nowrap; align-items: baseline; }
+.chip .chip-text { display: inline; }
+.chip .chip-text > * { margin-inline-start: 0.35rem; }
+
 /* ---- 3D hotel view (agreed look: design/hotel-3d.html) ---- */
 
 .view-switch { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-self: start; }
@@ -377,8 +432,10 @@ body.printing { overflow: hidden; }
 .chip {
   display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; cursor: grab;
   padding: 0.35rem 0.65rem; border-radius: 10px; border: 0; font-size: 0.85rem; text-align: start;
-  background: #fff; box-shadow: inset 0 0 0 1px rgb(154 116 52 / 0.3); touch-action: none; user-select: none;
+  background: #fff; box-shadow: inset 0 0 0 1px rgb(154 116 52 / 0.3); user-select: none;
 }
+/* In the 3D panel a finger on a chip drags it instead of scrolling */
+.hotel-panel .chip { touch-action: none; }
 .chip:active { cursor: grabbing; }
 .chip.picked { box-shadow: inset 0 0 0 2px var(--gold); background: var(--gold-soft); }
 .chip .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; flex: none; }

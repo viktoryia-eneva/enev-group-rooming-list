@@ -139,8 +139,10 @@ function Staff({ trip, t, run }) {
           {trip.staff.map((member) => (
             <li key={member.id}>
               <span className="role-tag">{t[`role_${member.role}`]}</span>
-              <span>{member.name}</span>
-              {member.phone && <a href={`tel:${member.phone}`} className="muted">{member.phone}</a>}
+              <span className="staff-who">
+                <span>{member.name}</span>
+                {member.phone && <a href={`tel:${member.phone}`} className="muted">{member.phone}</a>}
+              </span>
               <button
                 type="button"
                 className="icon-btn"

@@ -2,20 +2,24 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { useFeedback } from '../feedbackContext'
 import { CAPACITY, ROOM_TYPES, errorText, roomNames } from '../format'
+import { colorFor, groupByBooking, groupLabel, moveGroup, swapPeople } from '../rooming'
 import { translations } from '../translations'
 import { ListsCard } from './Lists'
 
 const HotelView = lazy(() => import('../hotel3d/HotelView'))
 
-/* The rooming of one hotel stay, as a plain list: quota, rooms by type,
-   who is still without a room, and what needs a look. */
+/* The rooming of one hotel stay, kept as simple as it can be:
+   1. how many rooms the hotel gave (the rooms follow it by themselves),
+   2. one button that places everyone it can,
+   3. fixing by hand: tap a person, then a room (or a person to swap with).
+   Room numbers, room types and notes open from a room's details. */
 function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayDeleted }) {
   const t = translations[language]
   const { notify, confirm } = useFeedback()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [noteFor, setNoteFor] = useState(null)
-  const [suggestion, setSuggestion] = useState(null)
+  const [roomFor, setRoomFor] = useState(null)
   const [view, setView] = useState(() => localStorage.getItem('rooming-view') ?? 'list')
   const chooseView = (next) => { setView(next); localStorage.setItem('rooming-view', next) }
 
@@ -34,7 +38,7 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
   async function run(action, success) {
     try {
       const result = await action()
-      if (success) notify(success)
+      if (success) notify(typeof success === 'function' ? success(result) : success)
       reload()
       return result ?? true
     } catch (err) {
@@ -49,11 +53,16 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
 
   const { stay, quota, rooms } = data
   const names = roomNames(rooms)
-  const withSpace = (except) => rooms.filter((r) => r.id !== except && r.guests.length < r.capacity)
+  const openRoom = rooms.find((r) => r.id === roomFor) ?? null
 
-  async function suggest() {
-    const result = await run(() => api(`/stays/${stayId}/auto-assign`, { method: 'POST', body: { apply: false } }))
-    if (result) setSuggestion(result)
+  function assignAll() {
+    return run(
+      () => api(`/stays/${stayId}/auto-assign`, { method: 'POST', body: { apply: true } }),
+      (result) => {
+        const placed = result.rooms.reduce((n, r) => n + r.people.length, 0)
+        return placed === 0 ? t.assignNothing : t.assignDone.replace('{n}', placed).replace('{m}', result.waiting.length)
+      },
+    )
   }
 
   return (
@@ -73,23 +82,38 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
         }}
       />
 
-      <Quota
-        quota={quota}
-        rooms={rooms}
-        t={t}
-        onSave={(body) => run(() => api(`/stays/${stayId}/quota`, { method: 'PUT', body }), t.saved)}
-      />
+      <section className="card step" aria-labelledby="step1">
+        <h2 id="step1"><span className="step-no">1</span>{t.step1}</h2>
+        <QuotaSteppers
+          quota={quota}
+          rooms={rooms}
+          t={t}
+          onChange={(next) => run(() => api(`/stays/${stayId}/quota?rooms=follow`, { method: 'PUT', body: next }))}
+        />
+      </section>
 
-      <Warnings data={data} names={names} t={t} />
+      <section className="card step" aria-labelledby="step2">
+        <h2 id="step2"><span className="step-no">2</span>{t.step2}</h2>
+        <p className="muted small">{t.autoAssignHint}</p>
+        <button type="button" className="btn primary big" onClick={assignAll} disabled={rooms.length === 0}>{t.autoAssignOne}</button>
+      </section>
 
-      <div className="view-switch" role="group" aria-label={t.view}>
-        {['list', 'hotel'].map((v) => (
-          <button key={v} type="button" className="btn" aria-pressed={view === v} onClick={() => chooseView(v)}>
-            {v === 'list' ? t.viewList : t.viewHotel}
-          </button>
-        ))}
-        {view === 'hotel' && <button type="button" className="btn primary" onClick={suggest}>{t.autoAssign}</button>}
-      </div>
+      <section className="card step" aria-labelledby="step3">
+        <div className="card-head">
+          <h2 id="step3"><span className="step-no">3</span>{t.step3}</h2>
+          <div className="view-switch" role="group" aria-label={t.view}>
+            {['list', 'hotel'].map((v) => (
+              <button key={v} type="button" className="btn" aria-pressed={view === v} onClick={() => chooseView(v)}>
+                {v === 'list' ? t.viewList : t.viewHotel}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Problems data={data} names={names} t={t} />
+        {view === 'list' && (
+          <RoomsBoard data={data} names={names} t={t} run={run} onRoom={setRoomFor} onNote={setNoteFor} />
+        )}
+      </section>
 
       {view === 'hotel' && (
         <Suspense fallback={<p className="muted">{t.hotelBuilding}</p>}>
@@ -97,66 +121,20 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
         </Suspense>
       )}
 
-      {view === 'list' && <section className="card">
-        <div className="card-head">
-          <h2>{t.rooms}</h2>
-          <button type="button" className="btn primary" onClick={suggest}>{t.autoAssign}</button>
-        </div>
-        <p className="muted small">{t.autoAssignHint}</p>
-
-        {ROOM_TYPES.filter((type) => quota[type] > 0 || rooms.some((r) => r.room_type === type)).map((type) => {
-          const ofType = rooms.filter((r) => r.room_type === type)
-          return (
-            <div key={type} className="room-group">
-              <div className="room-group-head">
-                <h3>{type} <span className="muted">· {t.ofQuota.replace('{n}', ofType.length).replace('{q}', quota[type])}</span></h3>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={ofType.length >= quota[type]}
-                  onClick={() => run(() => api(`/stays/${stayId}/rooms`, { method: 'POST', body: { room_type: type } }), t.roomAdded)}
-                >+ {t.addRoom}</button>
-              </div>
-              {ofType.length === 0 && <p className="muted small">{t.noRoomsOfType}</p>}
-              <ul className="room-list">
-                {ofType.map((room) => (
-                  <Room
-                    key={room.id}
-                    room={room}
-                    name={names[room.id]}
-                    quota={quota}
-                    rooms={rooms}
-                    targets={withSpace(room.id)}
-                    names={names}
-                    unassigned={data.unassigned}
-                    t={t}
-                    run={run}
-                    confirm={confirm}
-                    onNote={setNoteFor}
-                  />
-                ))}
-              </ul>
-            </div>
-          )
-        })}
-        {rooms.length === 0 && ROOM_TYPES.every((type) => quota[type] === 0) && (
-          <p className="notice">{t.setQuotaFirst}</p>
-        )}
-      </section>}
-
-      {view === 'list' && <Unassigned
-        people={data.unassigned}
-        targets={withSpace(null)}
-        names={names}
-        t={t}
-        onPlace={(person, roomId) => run(() => api(`/rooms/${roomId}/guests`, {
-          method: 'POST',
-          body: person.kind === 'staff' ? { staff_id: person.staff_id } : { passenger_id: person.passenger_id },
-        }), t.placed.replace('{name}', person.name))}
-        onNote={setNoteFor}
-      />}
-
       <ListsCard stayId={stayId} t={t} waiting={data.unassigned.length} />
+
+      {openRoom && (
+        <RoomDialog
+          room={openRoom}
+          name={names[openRoom.id]}
+          quota={quota}
+          rooms={rooms}
+          t={t}
+          run={run}
+          onNote={(person) => { setRoomFor(null); setNoteFor(person) }}
+          onClose={() => setRoomFor(null)}
+        />
+      )}
 
       {noteFor && (
         <NoteDialog
@@ -166,19 +144,6 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
           onSave={async (body) => {
             const ok = await run(() => api(`/trips/${tripId}/notes/${noteFor.passenger_id}`, { method: 'PUT', body }), t.saved)
             if (ok) setNoteFor(null)
-          }}
-        />
-      )}
-
-      {suggestion && (
-        <SuggestionDialog
-          suggestion={suggestion}
-          names={names}
-          t={t}
-          onClose={() => setSuggestion(null)}
-          onApply={async () => {
-            const ok = await run(() => api(`/stays/${stayId}/auto-assign`, { method: 'POST', body: { apply: true } }), t.assignSaved)
-            if (ok) setSuggestion(null)
           }}
         />
       )}
@@ -219,78 +184,157 @@ function StayDetails({ stay, t, onSave, onDelete }) {
   )
 }
 
-function Quota({ quota, rooms, t, onSave }) {
-  const [form, setForm] = useState(quota)
-  const changed = ROOM_TYPES.some((type) => Number(form[type]) !== quota[type])
+/* − 3 + for each room type; every tap is saved at once and the rooms follow. */
+function QuotaSteppers({ quota, rooms, t, onChange }) {
+  return (
+    <ul className="steppers">
+      {ROOM_TYPES.map((type) => {
+        const busy = rooms.filter((r) => r.room_type === type && r.guests.length > 0).length
+        const set = (n) => onChange({ ...quota, [type]: Math.max(0, Math.min(200, n)) })
+        return (
+          <li key={type}>
+            <b>{type}</b>
+            <small className="muted">{t[`type_${type}`]}</small>
+            <div className="stepper">
+              <button type="button" className="icon-btn" aria-label={t.fewer.replace('{type}', type)}
+                onClick={() => set(quota[type] - 1)} aria-disabled={quota[type] <= busy}>−</button>
+              <output aria-live="polite">{quota[type]}</output>
+              <button type="button" className="icon-btn" aria-label={t.more.replace('{type}', type)}
+                onClick={() => set(quota[type] + 1)}>+</button>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/* Only what really needs a look; the waiting count lives above the people. */
+function Problems({ data, names, t }) {
+  const items = []
+  for (const g of data.left_trip) items.push(t.warnLeftTrip.replace('{name}', g.name ?? `#${g.passenger_id}`))
+  for (const r of data.rooms.filter((room) => room.room_type !== 'SGL')) {
+    for (const g of r.guests.filter((guest) => guest.single_supplement)) {
+      items.push(t.warnSupplement.replace('{name}', g.name).replace('{room}', names[r.id]))
+    }
+  }
+  if (items.length === 0) return null
+  return <ul className="alerts">{items.map((text, i) => <li key={i} className="alert red">{text}</li>)}</ul>
+}
+
+/* The people without a room on top, the rooms below. Tap a person (a whole
+   booking moves together), then a room; tap someone in another room to swap. */
+function RoomsBoard({ data, names, t, run, onRoom, onNote }) {
+  const [picked, setPicked] = useState(null)
+  const { rooms, unassigned } = data
+  const ordered = ROOM_TYPES.flatMap((type) => rooms.filter((r) => r.room_type === type))
+  const waiting = groupByBooking(unassigned)
+  const ctx = { run, t, rooms }
+
+  if (rooms.length === 0) return <p className="notice">{t.setQuotaFirst}</p>
+
+  const pick = (group) => setPicked((p) => (p?.key === group.key ? null : group))
+  const fits = (room) => picked && room.id !== picked.from && room.capacity - room.guests.length > 0
+
+  async function toRoom(roomId) {
+    const group = picked
+    setPicked(null)
+    await moveGroup(ctx, group, roomId)
+  }
+
+  async function onChip(group) {
+    if (!picked || picked.key === group.key) return pick(group)
+    // Someone else in another room: one-to-one they swap, otherwise the
+    // picked people go into that room if it has space
+    if (group.from !== null && picked.from !== null && group.from !== picked.from
+      && group.people.length === 1 && picked.people.length === 1) {
+      const a = picked.people[0]
+      setPicked(null)
+      return swapPeople(ctx, a, group.people[0])
+    }
+    if (group.from !== null) {
+      const room = rooms.find((r) => r.id === group.from)
+      if (fits(room)) return toRoom(room.id)
+    }
+    return pick(group)
+  }
+
+  const chip = (group) => (
+    <PersonChip key={group.key} group={group} t={t} picked={picked?.key === group.key} onClick={() => onChip(group)} />
+  )
 
   return (
-    <section className="card">
-      <h2>{t.quota}</h2>
-      <p className="muted small">{t.quotaHint}</p>
-      <form
-        className="quota-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          onSave(Object.fromEntries(ROOM_TYPES.map((type) => [type, Number(form[type]) || 0])))
-        }}
-      >
-        {ROOM_TYPES.map((type) => {
-          const used = rooms.filter((r) => r.room_type === type).length
+    <div className={`board ${picked ? 'picking' : ''}`}>
+      <p className={`status ${unassigned.length ? 'wait' : 'ok'}`} role="status">
+        {unassigned.length ? t.waitingN.replace('{n}', unassigned.length) : t.allHome}
+      </p>
+      <p className="muted small">{t.pickHint}</p>
+
+      {waiting.length > 0 && <div className="waiting chips">{waiting.map(chip)}</div>}
+
+      <ul className="rooms">
+        {ordered.map((room) => {
+          const free = room.capacity - room.guests.length
+          const state = room.guests.length === 0 ? 'empty' : free > 0 ? 'partial' : 'full'
           return (
-            <label key={type}>
-              <b>{type}</b>
-              <input
-                type="number"
-                min={used}
-                max={200}
-                value={form[type]}
-                aria-describedby={`quota-${type}-hint`}
-                onChange={(e) => setForm({ ...form, [type]: e.target.value })}
-              />
-              <small id={`quota-${type}-hint`} className="muted">{t[`type_${type}`]}</small>
-            </label>
+            <li key={room.id} className={`room-row ${state} ${fits(room) ? 'target' : ''}`}>
+              {fits(room) && (
+                <button type="button" className="room-target" onClick={() => toRoom(room.id)}
+                  aria-label={t.putInto.replace('{room}', names[room.id])} />
+              )}
+              <button type="button" className="room-name" onClick={() => onRoom(room.id)}
+                aria-label={`${names[room.id]} – ${t.roomDetails}`}>
+                {names[room.id]}
+              </button>
+              <div className="chips">{groupByBooking(room.guests, room.id).map(chip)}</div>
+              {free > 0 && <span className="free muted">{t.freeBeds.replace('{n}', free)}</span>}
+            </li>
           )
         })}
-        <button type="submit" className="btn primary" disabled={!changed}>{t.saveQuota}</button>
-      </form>
-    </section>
+      </ul>
+
+      {/* Stuck to the bottom of the screen, so nothing above moves while choosing */}
+      {picked && (
+        <div className="pick-bar" role="status">
+          <p>{t.pickedHint.replace('{name}', groupLabel(picked))}</p>
+          <div className="pick-actions">
+            {picked.from !== null && (
+              <button type="button" className="btn" onClick={() => toRoom(null)}>{t.takeOutHere}</button>
+            )}
+            {picked.people.filter((p) => p.kind === 'passenger' && !p.left_trip).map((p) => (
+              <button key={p.passenger_id} type="button" className="link-btn" onClick={() => { setPicked(null); onNote(p) }}>
+                {t.noteFor.replace('{name}', p.name.split(' ')[0])}
+              </button>
+            ))}
+            <button type="button" className="btn ghost" onClick={() => setPicked(null)}>{t.cancel}</button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
-function Warnings({ data, names, t }) {
-  const items = []
-  const passengersWaiting = data.unassigned.filter((p) => p.kind === 'passenger')
-  const staffWaiting = data.unassigned.filter((p) => p.kind === 'staff')
-  const partial = data.rooms.filter((r) => r.guests.length > 0 && r.guests.length < r.capacity)
-  const empty = data.rooms.filter((r) => r.guests.length === 0)
-  const supplementShared = data.rooms
-    .filter((r) => r.room_type !== 'SGL')
-    .flatMap((r) => r.guests.filter((g) => g.single_supplement).map((g) => ({ g, r })))
-
-  for (const g of data.left_trip) items.push(['red', t.warnLeftTrip.replace('{name}', g.name ?? `#${g.passenger_id}`)])
-  for (const { g, r } of supplementShared) items.push(['red', t.warnSupplement.replace('{name}', g.name).replace('{room}', names[r.id])])
-  if (passengersWaiting.length) items.push(['amber', t.warnUnassigned.replace('{n}', passengersWaiting.length)])
-  if (staffWaiting.length) items.push(['amber', t.warnStaff.replace('{names}', staffWaiting.map((s) => s.name).join(', '))])
-  if (partial.length) items.push(['amber', t.warnPartial.replace('{rooms}', partial.map((r) => names[r.id]).join(', '))])
-  if (empty.length) items.push(['amber', t.warnEmpty.replace('{rooms}', empty.map((r) => names[r.id]).join(', '))])
-
+function PersonChip({ group, t, picked, onClick }) {
+  const first = group.people[0]
   return (
-    <section className="card" aria-labelledby="warnings-title">
-      <h2 id="warnings-title">{t.toCheck}</h2>
-      {items.length === 0
-        ? <p className="alert ok">{t.allHome}</p>
-        : <ul className="alerts">{items.map(([kind, text], i) => <li key={i} className={`alert ${kind}`}>{text}</li>)}</ul>}
-    </section>
+    <button type="button" className={`chip ${picked ? 'picked' : ''}`} aria-pressed={picked} onClick={onClick}>
+      <span className="dot" style={{ background: colorFor(first) }} />
+      <span className="chip-text">
+      {groupLabel(group)}
+      {first.kind === 'staff' && <span className="role-tag">{t[`role_${first.role}`]}</span>}
+      {group.people.some((p) => p.single_supplement) && <span className="badge">{t.supplementBadge}</span>}
+      {group.people.some((p) => p.left_trip) && <span className="badge red">{t.leftTripBadge}</span>}
+      {group.people.some((p) => p.note) && <span className="note-mark" title={group.people.map((p) => p.note).filter(Boolean).join(' · ')}>✎</span>}
+      </span>
+    </button>
   )
 }
 
-function Room({ room, name, quota, rooms, targets, names, unassigned, t, run, confirm, onNote }) {
+/* Everything rarely needed: number, type, notes, taking people out, deleting. */
+function RoomDialog({ room, name, quota, rooms, t, run, onNote, onClose }) {
+  const modal = useModal()
+  const { confirm } = useFeedback()
   const [number, setNumber] = useState(room.number || '')
-  const free = room.capacity - room.guests.length
-  // People in other rooms this person can change places with
-  const others = rooms
-    .filter((r) => r.id !== room.id)
-    .flatMap((r) => r.guests.map((guest) => ({ guest, roomId: r.id })))
   const fits = (type) => room.guests.length <= CAPACITY[type]
     && (type === room.room_type || rooms.filter((r) => r.room_type === type).length < quota[type])
 
@@ -301,31 +345,61 @@ function Room({ room, name, quota, rooms, targets, names, unassigned, t, run, co
   }
 
   return (
-    <li className={`room ${free === room.capacity ? 'empty' : free > 0 ? 'partial' : 'full'}`}>
-      <div className="room-head">
-        <strong>{name}</strong>
-        <label className="compact">
-          <span className="visually-hidden">{t.roomNumber}</span>
-          <input
-            className="room-number"
-            placeholder={t.roomNumberShort}
-            value={number}
-            maxLength={20}
+    <dialog ref={modal} onCancel={closeOnCancel(onClose)} className="app-dialog" aria-labelledby="room-title">
+      <h1 id="room-title">{name}</h1>
+      <div className="inline-form">
+        <label>
+          <span>{t.roomNumber}</span>
+          <input value={number} maxLength={20} placeholder={t.roomNumberShort}
             onChange={(e) => setNumber(e.target.value)}
             onBlur={() => { if (number !== (room.number || '')) saveRoom({ number }) }}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
-          />
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         </label>
-        <label className="compact">
-          <span className="visually-hidden">{t.roomType}</span>
+        <label>
+          <span>{t.roomType}</span>
           <select value={room.room_type} onChange={(e) => saveRoom({ room_type: e.target.value })}>
             {ROOM_TYPES.map((type) => <option key={type} value={type} disabled={!fits(type)}>{type}</option>)}
           </select>
         </label>
+      </div>
+
+      {room.guests.length === 0
+        ? <p className="muted">{t.emptyRoom}</p>
+        : (
+          <ul className="guests">
+            {room.guests.map((g) => (
+              <li key={g.guest_id}>
+                <div className="person">
+                  <span className="person-name">
+                    {g.name ?? `#${g.passenger_id}`}
+                    {g.kind === 'staff' && <span className="role-tag">{t[`role_${g.role}`]}</span>}
+                    {g.single_supplement && <span className="badge">{t.supplementBadge}</span>}
+                    {g.left_trip && <span className="badge red">{t.leftTripBadge}</span>}
+                  </span>
+                  {g.latin_name && <span className="latin">{g.latin_name}</span>}
+                  {g.note && <span className="note">„{g.note}“</span>}
+                </div>
+                <div className="guest-actions">
+                  {g.kind === 'passenger' && !g.left_trip && (
+                    <button type="button" className="link-btn" onClick={() => onNote(g)}>
+                      {g.note || g.single_supplement ? t.editNote : t.addNote}
+                    </button>
+                  )}
+                  <button type="button" className="btn ghost"
+                    onClick={() => run(() => api(`/room-guests/${g.guest_id}`, { method: 'DELETE' }), t.takenOut)}>
+                    {t.takeOut}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+      <div className="dialog-actions">
+        <button type="button" className="btn primary" onClick={onClose} autoFocus>{t.close}</button>
         <button
           type="button"
-          className="icon-btn"
-          aria-label={`${t.deleteRoom}: ${name}`}
+          className="btn ghost danger-text"
           onClick={async () => {
             const ok = room.guests.length === 0 || await confirm({
               title: t.deleteRoomTitle.replace('{room}', name),
@@ -333,149 +407,11 @@ function Room({ room, name, quota, rooms, targets, names, unassigned, t, run, co
               confirmLabel: t.delete,
               danger: true,
             })
-            if (ok) run(() => api(`/rooms/${room.id}`, { method: 'DELETE' }), t.roomDeleted)
+            if (ok && await run(() => api(`/rooms/${room.id}`, { method: 'DELETE' }), t.roomDeleted)) onClose()
           }}
-        >×</button>
+        >{t.deleteRoom}</button>
       </div>
-
-      <ul className="guests">
-        {room.guests.map((g) => (
-          <li key={g.guest_id} className={g.left_trip ? 'left' : ''}>
-            <Person person={g} t={t} onNote={onNote} />
-            <div className="guest-actions">
-              {(targets.length > 0 || others.length > 0) && (
-                <select
-                  aria-label={`${t.moveTo}: ${g.name}`}
-                  value=""
-                  onChange={(e) => {
-                    const [kind, id] = e.target.value.split(':')
-                    if (kind === 'room') {
-                      run(() => api(`/room-guests/${g.guest_id}`, {
-                        method: 'PUT', body: { room_id: Number(id) },
-                      }), t.moved.replace('{name}', g.name))
-                    } else {
-                      run(() => api(`/room-guests/${g.guest_id}/swap`, {
-                        method: 'POST', body: { other_guest_id: Number(id) },
-                      }), t.swapped)
-                    }
-                  }}
-                >
-                  <option value="">{t.moveTo}…</option>
-                  {targets.length > 0 && (
-                    <optgroup label={t.moveTo}>
-                      {targets.map((r) => <option key={r.id} value={`room:${r.id}`}>{names[r.id]} · {t.freeBeds.replace('{n}', r.capacity - r.guests.length)}</option>)}
-                    </optgroup>
-                  )}
-                  {others.length > 0 && (
-                    <optgroup label={t.swapWith}>
-                      {others.map(({ guest, roomId }) => (
-                        <option key={guest.guest_id} value={`swap:${guest.guest_id}`}>
-                          {guest.name ?? `#${guest.passenger_id}`} ({names[roomId]})
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              )}
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={`${t.takeOut}: ${g.name ?? ''}`}
-                title={t.takeOut}
-                onClick={() => run(() => api(`/room-guests/${g.guest_id}`, { method: 'DELETE' }), t.takenOut)}
-              >↩</button>
-            </div>
-          </li>
-        ))}
-        {free > 0 && (
-          <li className="free-bed">
-            <span className="muted">{t.freeBeds.replace('{n}', free)}</span>
-            {unassigned.length > 0 && (
-              <select
-                aria-label={`${t.putIn} ${name}`}
-                value=""
-                onChange={(e) => {
-                  const person = unassigned[Number(e.target.value)]
-                  run(() => api(`/rooms/${room.id}/guests`, {
-                    method: 'POST',
-                    body: person.kind === 'staff' ? { staff_id: person.staff_id } : { passenger_id: person.passenger_id },
-                  }), t.placed.replace('{name}', person.name))
-                }}
-              >
-                <option value="">{t.putIn}…</option>
-                {unassigned.map((p, i) => (
-                  <option key={`${p.kind}-${p.passenger_id ?? p.staff_id}`} value={i}>
-                    {p.name}{p.kind === 'staff' ? ` (${t[`role_${p.role}`]})` : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-          </li>
-        )}
-      </ul>
-    </li>
-  )
-}
-
-function Person({ person, t, onNote }) {
-  return (
-    <div className="person">
-      <span className="person-name">
-        {person.name ?? `#${person.passenger_id}`}
-        {person.kind === 'staff' && <span className="role-tag">{t[`role_${person.role}`]}</span>}
-        {person.single_supplement && <span className="badge">{t.supplementBadge}</span>}
-        {person.left_trip && <span className="badge red">{t.leftTripBadge}</span>}
-      </span>
-      {person.latin_name && <span className="latin">{person.latin_name}</span>}
-      {person.note && <span className="note">„{person.note}“</span>}
-      {person.kind === 'passenger' && !person.left_trip && (
-        <button type="button" className="link-btn" onClick={() => onNote(person)}>
-          {person.note || person.single_supplement ? t.editNote : t.addNote}
-        </button>
-      )}
-    </div>
-  )
-}
-
-function Unassigned({ people, targets, names, t, onPlace, onNote }) {
-  if (people.length === 0) return null
-  // People of one booking stay together in the list
-  const groups = []
-  for (const person of people) {
-    const key = person.kind === 'staff' ? 'staff' : `b${person.booking_id}`
-    const group = groups.find((g) => g.key === key)
-    if (group) group.people.push(person)
-    else groups.push({ key, people: [person] })
-  }
-
-  return (
-    <section className="card" aria-labelledby="unassigned-title">
-      <h2 id="unassigned-title">{t.withoutRoom} <span className="muted">· {people.length}</span></h2>
-      {targets.length === 0 && <p className="notice">{t.noFreeBeds}</p>}
-      <ul className="booking-groups">
-        {groups.map((group) => (
-          <li key={group.key}>
-            <ul className="guests">
-              {group.people.map((p) => (
-                <li key={`${p.kind}-${p.passenger_id ?? p.staff_id}`}>
-                  <Person person={p} t={t} onNote={onNote} />
-                  {targets.length > 0 && (
-                    <select
-                      aria-label={`${t.putIn}: ${p.name}`}
-                      value=""
-                      onChange={(e) => onPlace(p, Number(e.target.value))}
-                    >
-                      <option value="">{t.putIn}…</option>
-                      {targets.map((r) => <option key={r.id} value={r.id}>{names[r.id]} · {t.freeBeds.replace('{n}', r.capacity - r.guests.length)}</option>)}
-                    </select>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    </section>
+    </dialog>
   )
 }
 
@@ -515,44 +451,6 @@ function NoteDialog({ person, t, onClose, onSave }) {
           <button type="button" className="btn" onClick={onClose}>{t.cancel}</button>
         </div>
       </form>
-    </dialog>
-  )
-}
-
-function SuggestionDialog({ suggestion, names, t, onClose, onApply }) {
-  const modal = useModal()
-  const reason = { alone: t.reasonAlone, no_room: t.reasonNoRoom, no_single_room: t.reasonNoSingle }
-  const empty = suggestion.rooms.length === 0
-
-  return (
-    <dialog ref={modal} onCancel={closeOnCancel(onClose)} className="app-dialog wide" aria-labelledby="suggest-title">
-      <h1 id="suggest-title">{t.suggestionTitle}</h1>
-      {empty
-        ? <p>{t.suggestionEmpty}</p>
-        : (
-          <ul className="suggestion-list">
-            {suggestion.rooms.map((room, i) => (
-              <li key={i}>
-                <strong>{room.room_id ? names[room.room_id] : `${room.room_type} · ${t.newRoom}`}</strong>
-                <span>{room.people.map((p) => p.name + (p.role ? ` (${t[`role_${p.role}`]})` : '')).join(', ')}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      {suggestion.waiting.length > 0 && (
-        <>
-          <h2>{t.stillWaiting}</h2>
-          <ul className="suggestion-list">
-            {suggestion.waiting.map((w, i) => (
-              <li key={i}><strong>{w.name}</strong><span className="muted">{reason[w.reason]}</span></li>
-            ))}
-          </ul>
-        </>
-      )}
-      <div className="dialog-actions">
-        {!empty && <button type="button" className="btn primary" onClick={onApply}>{t.saveSuggestion}</button>}
-        <button type="button" className="btn" onClick={onClose} autoFocus={empty}>{empty ? t.close : t.cancel}</button>
-      </div>
     </dialog>
   )
 }

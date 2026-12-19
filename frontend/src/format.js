@@ -40,6 +40,7 @@ const KNOWN = [
   [/another hotel stay/, 'errOtherStay'],
   [/Hotel name is required/, 'errHotelRequired'],
   [/not set up/, 'errManagementNotSetUp'],
+  [/already in the staff/, 'errStaffTwice'],
 ]
 
 export function errorText(error, t) {

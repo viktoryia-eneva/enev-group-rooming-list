@@ -86,7 +86,9 @@ export class HotelScene {
     this.disposed = false
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    // Phones: fewer pixels and smaller shadows, so the hotel stays smooth and cool
+    const light = isPhone()
+    renderer.setPixelRatio(Math.min(devicePixelRatio, light ? 1.5 : 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.NeutralToneMapping
     renderer.shadowMap.enabled = true
@@ -126,7 +128,7 @@ export class HotelScene {
     const key = new THREE.DirectionalLight(0xffe2c4, 1.5)
     key.position.set(8, 22, 14)
     key.castShadow = true
-    key.shadow.mapSize.set(2048, 2048)
+    key.shadow.mapSize.setScalar(light ? 1024 : 2048)
     key.shadow.radius = 6
     key.shadow.bias = -0.0004
     scene.add(key, key.target)
@@ -171,7 +173,12 @@ export class HotelScene {
     renderer.domElement.addEventListener('click', this.onClick)
 
     this.resize()
-    renderer.setAnimationLoop((now) => this.animate(now))
+    // Draw only while the hotel is on screen: scrolled away it costs no battery
+    this.loop = (now) => this.animate(now)
+    this.visibility = new IntersectionObserver(([entry]) => {
+      renderer.setAnimationLoop(entry.isIntersecting && !this.disposed ? this.loop : null)
+    })
+    this.visibility.observe(stage)
   }
 
   load() {
@@ -529,6 +536,7 @@ export class HotelScene {
   dispose() {
     this.disposed = true
     this.renderer.setAnimationLoop(null)
+    this.visibility.disconnect()
     this.resizeObserver.disconnect()
     this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove)
     this.renderer.domElement.removeEventListener('click', this.onClick)
