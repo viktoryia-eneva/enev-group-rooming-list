@@ -14,7 +14,8 @@ import urllib.error
 import urllib.request
 
 logger = logging.getLogger(__name__)
-TIMEOUT_SECONDS = 10
+# Render may need up to a minute to wake Management after a quiet spell
+TIMEOUT_SECONDS = 75
 DOOR = "/integrations/rooming"
 
 
