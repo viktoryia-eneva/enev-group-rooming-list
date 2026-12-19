@@ -1,0 +1,110 @@
+# Build plan – first version
+
+Small steps. Each one ends with something the owner can open and try, and each is its own commit (or pull request for Management). The decisions behind this plan are in `README.md` → "Decisions".
+
+---
+
+## Step 0 – Agree the look (no real code)
+
+A static sketch of the two views, with made-up names:
+- **Hotel view:** the cozy cut-away hotel, lobby on the ground floor, a few rooms of each type, staff badges, room colours.
+- **List view:** the same rooming on a phone screen and as a printed A4 page.
+
+**Done when:** the owner approves colours, the hotel's style and the list layout.
+
+---
+
+## Step 1 – Read-only door in Enev Group Management
+
+Work in the `enev-group-management` repository, on its own branch, with tests.
+
+- New environment variable `ENEV_ROOMING_API_KEY`. Without it the door is closed (the same rule as the Contracts link).
+- The key comes in an `X-API-Key` header and is compared in constant time. These routes skip the JWT check in the middleware but accept only the key.
+- `GET /integrations/rooming/trips` – upcoming and recent trips: id, destination, departure and return date, hotel, buses with their guide.
+- `GET /integrations/rooming/trips/{id}` – the trip's **active** bookings: booking id, client name and phone, bus, and each passenger's id, full name and Latin name.
+- **Less data out:** instead of the EGN, the door sends only what rooming needs – gender and birth year, worked out from the EGN on the Management side. The EGN never leaves Management.
+- Tests: no key / wrong key → 401; cancelled bookings never appear; no EGN in any answer.
+
+**Done when:** the tests pass and the door answers locally with the right key. Pushing it (and so deploying it) is the owner's call.
+
+---
+
+## Step 2 – Rooming backend skeleton
+
+New `backend/` here, built like Management's: FastAPI, psycopg 3, idempotent migrations, pinned requirements, pytest.
+
+- Login with the same shared office password (Argon2 hash + JWT), the same rate limit.
+- `management_client.py` – the only place that talks to Management, with the API key, a timeout and a clear message when Management is unreachable.
+- Tables in the `rooming` schema (Management's tables are never touched):
+
+| Table | What it holds |
+| --- | --- |
+| `stays` | one hotel stay of a trip: trip id (from Management), hotel name, check-in and check-out date, order (for tours with several hotels) |
+| `room_quota` | per stay: room type (SGL, DBL, TWIN, TPL) and how many the hotel gave |
+| `rooms` | per stay: type, optional room number, optional label |
+| `staff` | per trip: role (guide, escort, driver), name, phone |
+| `room_guests` | who is in which room: a passenger id from Management **or** a staff id, never both |
+| `guest_notes` | per trip and person: note for the hotel, single supplement paid (yes/no) |
+
+- Server rules, each with a test:
+  - a room never holds more people than its type allows (SGL 1, DBL 2, TWIN 2, TPL 3);
+  - a person is in at most one room per stay;
+  - rooms of a type never go above the quota;
+  - a person whose booking was cancelled (no longer in Management's answer) is shown as "left the trip", never silently dropped.
+- Daily JSON backup of the `rooming` schema, like Management's.
+
+**Done when:** the tests pass and `/docs` shows the API locally.
+
+---
+
+## Step 3 – List view (the app works end to end, plainly)
+
+New `frontend/` here: React 19 + Vite, the same `api.js`, `translations.js` (bg + en) and `useFeedback()` dialogs as Management.
+
+- Login page.
+- Trip picker (upcoming trips first).
+- Stay setup: hotel name (pre-filled from Management), dates, quota.
+- Staff: the guide pre-filled from the bus; escort and driver added by hand.
+- **Auto-assign:** booking of 1 → waits, 2 → DBL, 3 → TPL, 4+ → split, staff → SGL. Shows a preview before saving.
+- Manual fixes: move a person, swap two people, change a room's type, mark a single supplement, write a note.
+- Warnings panel: unassigned people, half-empty triples, over quota, supplement paid but not in a SGL, people who left the trip.
+
+**Done when:** the office can do a real trip's rooming in the list on a computer and on a phone.
+
+---
+
+## Step 4 – Exports
+
+- **Rooming list for the hotel:** Excel (openpyxl, like Management) and a print page (→ PDF from the browser): hotel, dates, rooms by type, Latin names, notes, room-type totals. No phones, no gender, no EGN.
+- **Guide's sheet:** staff first, then every room with names in Cyrillic and the client's phone.
+- **Check-in sheet:** like the hotel list, with an empty column for room numbers.
+
+**Done when:** the owner prints one of each from a real trip and they are ready to send.
+
+---
+
+## Step 5 – The cozy hotel view
+
+- The hotel is drawn from the stay's rooms: rooms per floor fixed, as many floors as needed, lobby at the bottom with the people still waiting, the hotel's name on the sign.
+- Drag and drop with pointer events, so it works with a mouse and on a touch screen. A whole booking moves together.
+- Room colours: green full, yellow a free bed, red a problem, dark unused.
+- Lights on with "Everyone is home" when all are placed.
+- Every action goes through the same API as the list, so both views always match.
+
+**Done when:** the same trip from step 3 can be done fully in the hotel view.
+
+---
+
+## Step 6 – Live
+
+- Render: the API (with a disk for backups) and the static site. `ENEV_ROOMING_API_KEY` set in both apps.
+- PWA: manifest, icons from the ENEV logo, service worker; installable on computer and phone.
+- CORS limited to the app's address. API docs off on the server.
+
+**Done when:** the office installs it and uses it on the next real trip.
+
+---
+
+## After the first version
+
+From `README.md` → "Later": roommate matching for solo travellers, copying rooming to the next hotel of a tour, "what changed since it was sent", the guide's check-in view on the phone, the small cozy touches.

@@ -6,7 +6,7 @@ Read this file at the start of every session. See `README.md` for the idea, plan
 A cozy rooming-list app for Enev Group. It reads trips, bookings and passengers from **Enev Group Management** (`viktoryia-eneva/enev-group-management`, PostgreSQL on Supabase), lets the office assign people (and staff: guide, escort, driver) to SGL / DBL / TWIN / TPL rooms in a symbolic hotel view or a plain list view, and exports a printable rooming list for the hotel.
 
 ## Status
-Planning done, no code yet. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). Agree a build plan with the owner before writing code.
+Planning done, no code yet. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). The build plan is in `docs/PLAN.md`: follow its steps in order and tick off what is done there.
 
 ## Project rules
 - Enev Group Management is the source of truth for trips, bookings and passengers. Never copy them by hand and never write to Management's tables from here.
