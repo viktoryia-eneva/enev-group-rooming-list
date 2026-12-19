@@ -2,7 +2,7 @@
 
 A cozy rooming-list app for **Enev Group**. It takes the passengers of a trip straight from **Enev Group Management**, lets the office put them into single, double, twin and triple rooms (plus rooms for the guide, the escort and the driver), and exports a clean rooming list for the hotel.
 
-> Status: planning. No code yet. This file records the idea and the decisions so far.
+> Status: planning done, no code yet. This file records the idea and the decisions.
 
 ---
 
@@ -74,13 +74,22 @@ Not in Management yet, so it lives in this app: room quota per hotel, rooms and 
 
 ---
 
-## Open decisions
+## Decisions
 
-1. **How the data is read.** Recommended: a small read-only endpoint in the Management API, protected by an API key (the same pattern as the Contracts link), instead of sharing the database password. Alternative: read the Supabase database directly with a read-only role.
-2. **Where rooming data is stored.** Its own tables (for example a `rooming` schema in the same Supabase project) or a separate database.
-3. **Stack.** Proposed: the same as Management (React + Vite PWA, FastAPI, PostgreSQL) so both apps are looked after the same way.
-4. **Login.** Same shared-password approach as Management, or one login for both apps.
-5. **Single supplement.** Where it is recorded: a new field in Management bookings, or only here.
+1. **How the data is read: through the Management API.** Management gets a small read-only endpoint protected by an API key (the same pattern as the Contracts link). The database password is never shared with this app.
+2. **Where rooming data is stored: the same Supabase project, in its own `rooming` schema.** One place for backups. This app never touches Management's tables.
+3. **Stack: the same as Management.** React + Vite PWA, FastAPI, PostgreSQL, so both apps are looked after the same way.
+4. **Login: the same shared office password as Management.** Argon2 hash + JWT, the same way Management does it.
+5. **Single supplement: recorded only here.** Marked per person while assigning rooms. Management's schema does not change for it.
+
+## Architecture
+
+```
+Rooming List (React PWA) ──JWT──▶ Rooming API (FastAPI) ──▶ Supabase, schema "rooming"
+                                        │
+                                        └──API key──▶ Management API (read-only endpoint)
+                                                       trips, buses, active bookings, passengers
+```
 
 ---
 
