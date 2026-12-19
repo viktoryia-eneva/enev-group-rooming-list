@@ -1,8 +1,8 @@
 // Keeps the app itself (and the 3D hotel's models) on the computer or phone,
 // so it opens fast and can be installed. Only this site's own files are kept;
 // the API (names, rooms) is never stored here.
-const VERSION = 'rooming-v1'
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
+const VERSION = 'rooming-v2'
+const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/logo-96.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()))

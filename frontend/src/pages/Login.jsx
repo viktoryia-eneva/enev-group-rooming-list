@@ -44,8 +44,8 @@ function Login({ onLogin, language, onChangeLanguage }) {
         <button type="button" className="btn ghost login-language" onClick={onChangeLanguage}>
           {language === 'bg' ? 'EN' : 'BG'}
         </button>
-        <img src="/icons/icon-192.png" alt="" width="64" height="64" />
-        <h1>Enev Group</h1>
+        <img src="/icons/icon-192.png" alt="" width="128" height="128" />
+        <h1>Enev Rooming</h1>
         <p className="muted">{t.appTagline}</p>
 
         <label htmlFor="password">{t.password}</label>

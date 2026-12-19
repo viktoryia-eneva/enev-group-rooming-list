@@ -45,7 +45,8 @@ function App() {
     <FeedbackProvider language={language}>
       <header className="topbar">
         <button type="button" className="brand" onClick={() => setTripId(null)}>
-          Enev Group <small>{t.appName}</small>
+          <img src="/icons/logo-96.png" alt="" width="32" height="32" />
+          Enev Rooming
         </button>
         <div className="topbar-actions">
           <button type="button" className="btn ghost" onClick={changeLanguage}>

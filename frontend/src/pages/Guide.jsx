@@ -70,7 +70,7 @@ export default function Guide() {
 
   const header = (
     <header className="topbar">
-      <span className="brand">Enev Group <small>{t.guideApp}</small></span>
+      <span className="brand"><img src="/icons/logo-96.png" alt="" width="32" height="32" />Enev Rooming <small>{t.guideApp}</small></span>
       <div className="topbar-actions">
         <button type="button" className="btn ghost" onClick={switchLanguage}>{language === 'bg' ? 'EN' : 'BG'}</button>
       </div>
