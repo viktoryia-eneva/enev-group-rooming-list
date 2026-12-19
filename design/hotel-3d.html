@@ -235,6 +235,9 @@
   controls.minZoom = 0.7; controls.maxZoom = 2.6;
   controls.minAzimuthAngle = -0.75; controls.maxAzimuthAngle = 0.95;
   controls.minPolarAngle = 0.85; controls.maxPolarAngle = 1.5;
+  let lastTouch = 0;
+  controls.addEventListener('start', () => { lastTouch = Infinity; });
+  controls.addEventListener('end', () => { lastTouch = performance.now(); });
 
   // Studio lights, after the Blender file: warm softbox key, soft front fill, cool rim
   scene.add(new THREE.HemisphereLight(0xfff6ea, 0xb9a88f, 0.45));
@@ -271,9 +274,14 @@
 
   const loader = new GLTFLoader();
   const load = (name) => loader.loadAsync(`models/${name}.glb`).then(g => g.scene);
-  const [tplSGL, tplDBL, tplTWIN, tplTPL, tplBase] = await Promise.all(['sgl', 'dbl', 'twin', 'tpl', 'base'].map(load));
-  const TEMPLATES = { SGL: tplSGL, DBL: tplDBL, TWIN: tplTWIN, TPL: tplTPL };
-  for (const t of [...Object.values(TEMPLATES), tplBase]) {          // our own lights replace the exported ones
+  const NAMES = ['sgl', 'dbl', 'twin', 'tpl', 'lobby', 'bar', 'lounge', 'base', 'roof'];
+  const loaded = Object.fromEntries((await Promise.all(NAMES.map(load))).map((g, i) => [NAMES[i].toUpperCase(), g]));
+  const TEMPLATES = loaded, tplBase = loaded.BASE, tplRoof = loaded.ROOF;
+  // The ground floor, by number of columns: reception always, then the bar, then the fireside lounge
+  const GROUND = { 1: ['LOBBY'], 2: ['LOBBY', 'BAR'], 3: ['BAR', 'LOBBY', 'LOUNGE'] };
+  // Each room gets its own wall colour, so the building does not look copy-pasted
+  const WALLS = [null, '#cdd5c3', '#ead0c0', '#cbd5df', '#ecd9b0', '#dcc9d6'];
+  for (const t of Object.values(TEMPLATES)) {          // our own lights replace the exported ones
     const drop = [];
     t.traverse(o => { if (o.isLight) drop.push(o); });
     drop.forEach(o => o.removeFromParent());
@@ -283,7 +291,7 @@
   const GLOW = /Luminous shade|City gold|City lights/;
   const SHELL = /Midnight navy|Navy trim|Blue hour glazing/;    // the building itself never dims
 
-  function makeRoom(type) {
+  function makeRoom(type, wall = null) {
     const group = TEMPLATES[type].clone(true);
     const glow = [], inside = [];
     group.traverse(o => {
@@ -295,6 +303,7 @@
         o.userData.emissive = o.material.emissive.clone();
         glow.push(o);
       } else {
+        if (wall && o.material.name.startsWith('Warm plaster')) o.material.color.set(wall);
         o.userData.color = o.material.color.clone();
         inside.push(o);
       }
@@ -306,7 +315,7 @@
   }
 
   function setLight(room, f) {              // f: 0 = lights off, 1 = full
-    room.lamp.intensity = 5 * f;
+    room.lamp.intensity = 5 * f * (room.lampScale ?? 1);
     for (const m of room.glow) m.material.emissive.copy(m.userData.emissive).multiplyScalar(0.04 + 0.96 * f);
     for (const m of room.inside) m.material.color.copy(m.userData.color).multiplyScalar(0.22 + 0.78 * f);
   }
@@ -317,6 +326,22 @@
   let built = [], signObj = null, buildStart = 0, frameBox = new THREE.Box3();
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  function lobbyPlate(waiting) {
+    const plate = el('div', 'plate');
+    const line = el('span', 'line');
+    line.append(el('b', null, 'Фоайе'), waiting.length ? `${waiting.length} чакат` : 'всички са настанени');
+    const full = el('span', 'full');
+    full.append(el('span', 'no', 'Рецепция'));
+    for (const p of waiting) {
+      const who = el('span', 'who'); const dot = el('span', 'dot'); dot.style.background = p.color || 'var(--brass)';
+      who.append(dot, p.name);
+      full.append(who, el('span', 'msg', p.note || ''));
+    }
+    if (waiting.length) plate.classList.add('partial');
+    plate.append(line, full);
+    return plate;
+  }
 
   // A small plate: room number and a short name; the full names open on hover.
   function plateFor(room, no) {
@@ -361,35 +386,66 @@
     base.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     hotel.add(base);
 
-    built = rooms.map((data, i) => {
+    const colX = (c) => (c - (cols - 1) / 2) * ROOM_W;
+    // Ground floor: reception, bar, lounge, always lit; the reception plate lists who still waits
+    const ground = GROUND[cols].map((type, c) => {
+      const room = makeRoom(type);
+      room.to = new THREE.Vector3(colX(c), 0, 0);
+      room.from = new THREE.Vector3(colX(c) + (c % 2 ? 3.9 : -3.9), 4.5, 0);
+      room.start = c * 0.32;
+      room.lit = true;
+      room.lampScale = type === 'LOBBY' ? 0.25 : 0.6;   // marble and pendants are bright already
+      room.plate = type === 'LOBBY' ? lobbyPlate(waiting) : null;
+      return room;
+    });
+    const roomStart = ground.length * 0.32;
+
+    const roomsBuilt = rooms.map((data, i) => {
       const f = Math.floor(i / cols), c = i % cols;
-      const room = makeRoom(data.type);
-      const x = (c - (cols - 1) / 2) * ROOM_W, y = f * ROOM_H;
+      const room = makeRoom(data.type, WALLS[(i * 7 + 3) % WALLS.length]);
+      const x = colX(c), y = (f + 1) * ROOM_H;
       room.to = new THREE.Vector3(x, y, 0);
       room.from = new THREE.Vector3(x + (i % 2 ? -3.9 : 3.9), y + 4.5, 0);
-      room.start = i * 0.32;
+      room.start = roomStart + i * 0.32;
       room.lit = data.guests.length > 0;
-      const no = `${f + 1}0${c + 1}`;
-      room.plate = plateFor(data, no);
-      const label = new CSS2DObject(room.plate);
-      label.position.set(0, 0.02, 2.1);            // on the front edge of the floor slab
-      room.group.add(label);
+      room.plate = plateFor(data, `${f + 1}0${c + 1}`);
+      return room;
+    });
+
+    // Roof terrace on top of every column, dropped in last
+    const tops = [];
+    roomsBuilt.forEach((r, i) => { tops[i % cols] = r; });
+    const roofs = tops.map((top, c) => {
+      const group = tplRoof.clone(true);
+      group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      return { group, glow: [], inside: [], lamp: { intensity: 0 }, plate: null, lit: false,
+        to: top.to.clone(), from: top.to.clone().add(new THREE.Vector3(0, 4, 0)),
+        start: roomStart + rooms.length * 0.32 + 0.3 + c * 0.25 };
+    });
+
+    built = [...ground, ...roomsBuilt, ...roofs];
+    for (const room of built) {
+      if (room.plate) {
+        const label = new CSS2DObject(room.plate);
+        label.position.set(0, 0.5, 2.0);             // low in the room's opening, clearly inside it
+        room.group.add(label);
+      }
       setLight(room, 0);
       room.group.scale.setScalar(reduceMotion ? 1 : 0);
       room.group.position.copy(reduceMotion ? room.to : room.from);
       room.group.userData.room = room;
       hotel.add(room.group);
-      return { ...room, data, no };
-    });
+    }
 
+    const top = (floors + 1) * ROOM_H;
     const sign = document.getElementById('sign');
     sign.classList.remove('show');
     signObj = new CSS2DObject(sign);
-    signObj.position.set(0, floors * ROOM_H + 0.9, 0);
+    signObj.position.set(0, top + 2.6, 0);
     hotel.add(signObj);
 
     // Frame the finished building
-    frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, floors * ROOM_H + 1.6, 2));
+    frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 3.0, 2));
     fitCamera();
     buildStart = performance.now() / 1000;
     renderPanel(rooms, waiting, floors);
@@ -434,9 +490,12 @@
       if (r.hover) r.group.position.y += 0.12;
       const lightT = reduceMotion ? 1 : Math.min(1, Math.max(0, (t - r.start - DURATION) / 0.6));
       setLight(r, r.lit ? lightT : 0);
-      if (lightT > 0.4) r.plate.classList.add('show');
+      if (lightT > 0.4) r.plate?.classList.add('show');
     }
     if (allDone || reduceMotion) document.getElementById('sign').classList.add('show');
+    // When nobody touches it, the building sways slowly from side to side
+    controls.autoRotate = allDone && !reduceMotion && now - lastTouch > 4000;
+    controls.autoRotateSpeed = 0.5 * Math.sin(now / 6000);
     controls.update();
     composer.render();
     labels.render(scene, camera);
@@ -454,8 +513,8 @@
     for (let o = hit?.object; o; o = o.parent) if (o.userData.room) { target = o.userData.room; break; }
     for (const r of built) {
       const on = r.group.userData.room === target;
-      r.hover = on;
-      r.plate.classList.toggle('hover', on);
+      r.hover = on && !!r.plate;
+      r.plate?.classList.toggle('hover', on);
     }
   });
 
