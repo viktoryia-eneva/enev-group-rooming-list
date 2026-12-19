@@ -42,6 +42,42 @@ lamp between them, both lamps on, white sheets with sand-coloured throws, two pi
 A narrow oak desk with a chair by the window. Room proportions: width 1.6 × height.
 ```
 
-## Later (after the test is approved)
+The two test tiles were approved (saved as `tiles/dbl.webp` and `tiles/twin.webp`). Generate the rest **in the same chat** and add: `in exactly the same style, camera, frame, lighting and navy border as the previous images`.
 
-Single (SGL), triple (TPL), lobby with reception, roof with an illuminated sign area, and a wide night-city backdrop – written once the two test tiles show the style works.
+## Single room (SGL) → `tiles/sgl.webp`
+
+```
+Room content: one single bed against the back wall, slightly off-centre to the left, oak
+headboard, white sheets, sand-coloured throw, two pillows. One oak bedside table with a brass lamp
+turned on. A small oak writing desk with a chair and a reading lamp on the right. A cozy armchair
+with a knitted blanket. Room proportions: width 1.6 × height.
+```
+
+## Triple room (TPL) → `tiles/tpl.webp`
+
+```
+Room content: one double bed on the left and one single bed on the right, both against the back
+wall with oak headboards, white sheets and sand-coloured throws. Oak bedside tables with brass
+lamps turned on between and beside the beds. A small round coffee table with a vase of flowers.
+Room proportions: width 1.6 × height.
+```
+
+## Lobby (ground floor) → `tiles/lobby.webp`, landscape 16:9
+
+```
+Same cut-away style, but a wide hotel LOBBY on the ground floor, seen straight from the front.
+Warm oak reception desk on the right with a brass service bell and a small lamp, a big round
+brass pendant light, a cream sofa and two armchairs on a wool rug on the left, tall green plants,
+a glass entrance door in the back wall with warm light outside. Same deep navy cut edges and
+navy background. Room proportions: width 3 × height. No people, no text, no logos.
+```
+
+## Night city backdrop → `tiles/city.webp`, landscape 16:9
+
+```
+Photorealistic wide night cityscape seen from a high floor, blue hour turning into night, deep
+navy sky (#192d49 tones), distant skyscrapers with warm amber and teal window lights, soft bokeh,
+light haze, a few neon signs far away, gentle reflections. The CENTRE of the image is calmer and
+darker so a building can stand in front of it. Cinematic, premium, ultra-detailed. No people, no
+text, no logos, no watermark.
+```

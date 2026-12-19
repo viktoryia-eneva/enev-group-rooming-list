@@ -3,16 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Скица 2 · Фотореалистичен хотел · Enev Group</title>
-<!-- Step 0 of docs/PLAN.md, second try: the hotel is assembled from photoreal room tiles.
-     DBL and TWIN tiles exist; SGL and TPL are still to come. All names are made up. -->
+<title>Скица 3 · Хотелът се строи · Enev Group</title>
+<!-- Step 0 of docs/PLAN.md, third try: a hotel tower that builds itself from the room quota.
+     Room tiles: tiles/<type>.webp (see image-prompts.md). A missing tile falls back to dbl.webp.
+     All names are made up. -->
 <style>
   :root {
-    --navy: #192d49;          /* ENEV brand, also the concrete of the building */
-    --night: #0d1828;
+    --navy: #192d49;          /* ENEV brand, also the concrete of the tower */
+    --navy-deep: #101e33;
+    --night: #0b1523;
     --brass: #d2ab67;
     --brass-soft: #f3dfb6;
-    --glass: rgb(255 248 236 / .82);
+    --glass: rgb(255 248 236 / .84);
     --ink: #2a2117;
     --amber: #f0b24a;
     --red: #e0634b;
@@ -20,25 +22,14 @@
     --body: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; font-family: var(--body); color: #e8edf4;
-    background:
-      radial-gradient(60rem 30rem at 50% 105%, rgb(240 178 74 / .18), transparent 70%),
-      radial-gradient(14px 14px at 8% 30%, rgb(240 190 110 / .35), transparent 70%),
-      radial-gradient(10px 10px at 14% 62%, rgb(110 200 210 / .3), transparent 70%),
-      radial-gradient(18px 18px at 92% 40%, rgb(240 190 110 / .3), transparent 70%),
-      radial-gradient(12px 12px at 86% 70%, rgb(110 200 210 / .28), transparent 70%),
-      radial-gradient(9px 9px at 4% 84%, rgb(240 190 110 / .3), transparent 70%),
-      radial-gradient(9px 9px at 96% 18%, rgb(255 255 255 / .25), transparent 70%),
-      linear-gradient(#0a1322, var(--night) 40%, #172a44);
-  }
+  body { margin: 0; min-height: 100vh; font-family: var(--body); color: #e8edf4; background: var(--night); }
   h1, h2, h3 { font-family: var(--heading); font-weight: normal; text-wrap: balance; }
 
   /* ---------- Top bar ---------- */
   .topbar {
-    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
-    padding: .9rem 1.5rem; border-bottom: 1px solid rgb(210 171 103 / .25);
-    background: rgb(13 24 40 / .7);
+    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .9rem 1.5rem;
+    border-bottom: 1px solid rgb(210 171 103 / .25); background: rgb(11 21 35 / .92);
+    position: relative; z-index: 5;
   }
   .brand { font-family: var(--heading); font-size: 1.25rem; letter-spacing: .04em; }
   .brand small { font-family: var(--body); font-size: .8rem; color: var(--brass); margin-inline-start: .5rem; letter-spacing: .12em; text-transform: uppercase; }
@@ -47,129 +38,166 @@
   .views span { padding: .35rem .9rem; border-radius: 999px; font-size: .85rem; color: #b9c4d3; }
   .views .on { background: var(--brass); color: var(--night); }
 
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 2rem; padding: 2.5rem 1.5rem 3rem; max-width: 1380px; margin: 0 auto; align-items: start; }
+  /* ---------- Stage: the night city ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; min-height: calc(100vh - 62px); }
+  .stage {
+    position: relative; overflow: hidden; padding: 3rem 2rem 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    background:
+      linear-gradient(rgb(11 21 35 / .15), rgb(11 21 35 / .55)),
+      url("tiles/city.webp") center / cover no-repeat,
+      radial-gradient(16px 16px at 7% 38%, rgb(240 190 110 / .45), transparent 70%),
+      radial-gradient(12px 12px at 12% 66%, rgb(110 200 210 / .4), transparent 70%),
+      radial-gradient(22px 22px at 91% 44%, rgb(240 190 110 / .4), transparent 70%),
+      radial-gradient(14px 14px at 86% 72%, rgb(110 200 210 / .38), transparent 70%),
+      radial-gradient(10px 10px at 3% 86%, rgb(240 190 110 / .4), transparent 70%),
+      radial-gradient(10px 10px at 96% 20%, rgb(255 255 255 / .3), transparent 70%),
+      radial-gradient(60rem 26rem at 50% 110%, rgb(240 178 74 / .2), transparent 70%),
+      linear-gradient(#08111e, var(--night) 45%, #1a2f4c);
+  }
 
-  /* ---------- Building ---------- */
-  .hotel { container-type: inline-size; max-width: 1000px; margin: 0 auto; width: 100%; }
+  /* ---------- Tower ---------- */
+  .tower { container-type: inline-size; width: min(100%, 980px); display: grid; grid-template-columns: clamp(54px, 8%, 86px) 1fr; position: relative; z-index: 1; }
+
+  .pillar {
+    grid-row: 1 / span 3; position: relative; overflow: hidden; border-radius: 10px 0 0 0;
+    background: linear-gradient(90deg, #0e1b2e, #1d3456 60%, #182c48);
+    box-shadow: inset -6px 0 12px rgb(0 0 0 / .35);
+    display: flex; flex-direction: column; align-items: center; gap: 1.2rem; padding-top: 1.2rem;
+  }
+  .pillar::before, .pillar::after { /* neon lines on the facade */
+    content: ""; position: absolute; width: 2px; background: #f4f0e6; box-shadow: 0 0 8px 1px rgb(255 240 210 / .75);
+  }
+  .pillar::before { inset-inline-start: 22%; top: 34%; bottom: 0; }
+  .pillar::after { inset-inline-start: 22%; top: 34%; width: 60%; height: 2px; }
+  .logo {
+    width: 72%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+    box-shadow: 0 0 0 2px rgb(210 171 103 / .8), 0 0 26px 6px rgb(240 178 74 / .45);
+  }
+  .logo img { width: 100%; height: 100%; display: block; }
+  .vertical {
+    writing-mode: vertical-rl; font-family: var(--heading); letter-spacing: .5em; font-size: clamp(.8rem, 1.7cqi, 1.05rem);
+    color: var(--brass-soft); text-shadow: 0 0 12px rgb(240 178 74 / .8); text-transform: uppercase;
+  }
+
   .roof {
-    position: relative; margin: 0 4%; padding: 1.1rem 1rem 1.3rem; text-align: center;
-    background: linear-gradient(#22395a, var(--navy)); border-radius: 10px 10px 0 0;
-    box-shadow: 0 -30px 60px -20px rgb(240 178 74 / .25);
+    position: relative; padding: 1rem 1rem 1.2rem; text-align: center; border-radius: 0 10px 0 0;
+    background: linear-gradient(#22395a, var(--navy));
   }
-  .roof::after { /* warm uplight under the sign */
-    content: ""; position: absolute; inset: auto 20% 0; height: 3px; border-radius: 3px;
-    background: var(--amber); box-shadow: 0 0 18px 6px rgb(240 178 74 / .55);
-  }
-  .roof h1 { margin: 0; font-size: clamp(1.4rem, 3.6cqi, 2.3rem); letter-spacing: .18em; text-transform: uppercase; color: var(--brass-soft); text-shadow: 0 0 18px rgb(240 178 74 / .6); }
-  .roof p { margin: .25rem 0 0; font-size: .8rem; letter-spacing: .3em; text-transform: uppercase; color: var(--brass); }
+  .roof::after { content: ""; position: absolute; inset: auto 18% 0; height: 3px; border-radius: 3px; background: var(--amber); box-shadow: 0 0 18px 6px rgb(240 178 74 / .55); }
+  .roof h1 { margin: 0; font-size: clamp(1.3rem, 3.4cqi, 2.2rem); letter-spacing: .18em; text-transform: uppercase; color: var(--brass-soft); text-shadow: 0 0 18px rgb(240 178 74 / .6); }
+  .roof p { margin: .25rem 0 0; font-size: .78rem; letter-spacing: .3em; text-transform: uppercase; color: var(--brass); }
 
-  .floors { background: var(--navy); padding: 0 1.2%; border-radius: 0 0 4px 4px; box-shadow: 0 40px 80px -30px rgb(0 0 0 / .8); }
-  .floor { display: grid; grid-template-columns: repeat(3, 1fr); position: relative; }
-  .floor-no {
-    position: absolute; inset-inline-start: -2.4rem; top: 50%; translate: 0 -50%;
-    font-family: var(--heading); color: var(--brass); font-size: .9rem; opacity: .8;
-  }
+  .floors { background: var(--navy); padding: 0 1%; }
+  .floor { display: grid; grid-template-columns: repeat(3, 1fr); }
 
   .room { position: relative; aspect-ratio: 3 / 2; overflow: hidden; isolation: isolate; transition: transform .35s ease, box-shadow .35s ease; }
-  .room img { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter .6s ease; }
-  .room:hover { transform: scale(1.035); z-index: 2; box-shadow: 0 18px 40px -10px rgb(0 0 0 / .7), 0 0 0 2px var(--brass); }
-  @media (prefers-reduced-motion: reduce) { .room, .room img { transition: none; } .room:hover { transform: none; } }
+  .room img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .room:hover { transform: scale(1.04); z-index: 3; box-shadow: 0 18px 40px -10px rgb(0 0 0 / .75), 0 0 0 2px var(--brass); }
 
   .label {
-    position: absolute; top: 10%; inset-inline-start: 4%; display: flex; gap: .3rem; align-items: center;
-    padding: .18rem .55rem; border-radius: 999px; font-size: clamp(.62rem, 1.3cqi, .78rem);
-    background: rgb(13 24 40 / .72); color: var(--brass-soft); letter-spacing: .05em;
+    position: absolute; top: 10%; inset-inline-start: 4%; display: flex; gap: .3rem; align-items: center; z-index: 2;
+    padding: .16rem .5rem; border-radius: 999px; font-size: clamp(.58rem, 1.25cqi, .76rem);
+    background: rgb(11 21 35 / .75); color: var(--brass-soft); letter-spacing: .05em;
   }
   .label b { color: white; font-weight: 600; }
-  .state {
-    position: absolute; top: 10%; inset-inline-end: 4%; padding: .18rem .55rem; border-radius: 999px;
-    font-size: clamp(.6rem, 1.2cqi, .74rem); font-weight: 600;
-  }
+  .state { position: absolute; top: 10%; inset-inline-end: 4%; z-index: 2; padding: .16rem .5rem; border-radius: 999px; font-size: clamp(.56rem, 1.15cqi, .72rem); font-weight: 600; }
 
   .plate {
-    position: absolute; inset-inline: 0; bottom: 14%; margin-inline: auto; width: fit-content; max-width: 88%;
-    padding: .35rem .75rem; border-radius: 10px; text-align: center;
-    background: var(--glass); color: var(--ink);
+    position: absolute; inset-inline: 0; bottom: 13%; margin-inline: auto; width: fit-content; max-width: 90%; z-index: 2;
+    padding: .3rem .7rem; border-radius: 10px; text-align: center; background: var(--glass); color: var(--ink);
     box-shadow: 0 6px 18px -6px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(210 171 103 / .7);
-    font-size: clamp(.66rem, 1.45cqi, .86rem); line-height: 1.25;
+    font-size: clamp(.6rem, 1.35cqi, .84rem); line-height: 1.25;
   }
-  @supports (backdrop-filter: blur(6px)) {
-    .plate { background: rgb(255 248 236 / .7); backdrop-filter: blur(6px) saturate(1.2); }
-  }
-  .plate .who { display: flex; align-items: center; justify-content: center; gap: .35rem; font-family: var(--heading); font-size: 1.08em; }
-  .plate .dot { width: .6em; height: .6em; border-radius: 50%; flex: none; }
-  .plate .role { display: block; font-size: .78em; letter-spacing: .14em; text-transform: uppercase; color: #8a6a2f; }
+  @supports (backdrop-filter: blur(6px)) { .plate { background: rgb(255 248 236 / .72); backdrop-filter: blur(6px) saturate(1.2); } }
+  .plate .who { display: flex; align-items: center; justify-content: center; gap: .35rem; font-family: var(--heading); font-size: 1.06em; }
+  .plate .dot, .chip .dot { width: .6em; height: .6em; border-radius: 50%; flex: none; }
+  .plate .role { display: block; font-size: .76em; letter-spacing: .14em; text-transform: uppercase; color: #8a6a2f; }
   .plate .msg { display: block; font-size: .8em; color: #a63a24; margin-top: .1rem; }
 
-  /* States */
   .room.partial { box-shadow: inset 0 0 0 3px var(--amber); }
   .room.partial .state { background: var(--amber); color: var(--night); }
+  .room.problem::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--red), inset 0 0 40px rgb(224 99 75 / .35); pointer-events: none; z-index: 1; }
   .room.problem .state { background: var(--red); color: white; }
-  .room.problem .plate { box-shadow: 0 6px 18px -6px rgb(0 0 0 / .55), inset 0 0 0 2px var(--red); }
-  .room.problem::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--red), inset 0 0 40px rgb(224 99 75 / .35); pointer-events: none; }
-  .room.empty img { filter: brightness(.42) saturate(.45) contrast(1.1) hue-rotate(-12deg); }
-  .room.empty::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(25 45 73 / .35), rgb(13 24 40 / .55)); z-index: 1; pointer-events: none; }
-  .room.empty .label, .room.empty .state { z-index: 2; }
-  .room.empty .state { background: rgb(255 255 255 / .12); color: #c9d3e0; }
+  .room.empty img { filter: brightness(.36) saturate(.45) contrast(1.1) hue-rotate(-12deg); }
+  .room.empty .state { background: rgb(255 255 255 / .14); color: #c9d3e0; }
   .room.empty .drop {
-    position: absolute; inset: 30% 18% 18%; z-index: 2; display: grid; place-items: center;
-    border: 1.5px dashed rgb(210 171 103 / .5); border-radius: 12px; color: rgb(243 223 182 / .75);
-    font-size: clamp(.62rem, 1.3cqi, .8rem); letter-spacing: .1em; text-transform: uppercase;
+    position: absolute; inset: 30% 20% 18%; z-index: 2; display: grid; place-items: center; border-radius: 12px;
+    border: 1.5px dashed rgb(210 171 103 / .55); color: rgb(243 223 182 / .8);
+    font-size: clamp(.56rem, 1.2cqi, .76rem); letter-spacing: .12em; text-transform: uppercase;
   }
 
-  /* ---------- Lobby ---------- */
   .lobby {
-    position: relative; display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: center;
-    margin: 0 1.2%; padding: 1.1rem 1.4rem; border-radius: 0 0 10px 10px;
-    background:
-      radial-gradient(30rem 8rem at 50% 0%, rgb(240 178 74 / .32), transparent 70%),
-      linear-gradient(#3b2a1c, #23180f);
+    position: relative; min-height: 150px; padding: 1rem 1.3rem; display: flex; flex-direction: column; justify-content: flex-end;
     border-top: 3px solid var(--brass);
+    background:
+      linear-gradient(transparent 30%, rgb(20 12 6 / .75)),
+      url("tiles/lobby.webp") center 40% / cover no-repeat,
+      radial-gradient(30rem 8rem at 60% 0%, rgb(240 178 74 / .35), transparent 70%),
+      linear-gradient(#4a3422, #22170e);
   }
-  .lobby h2 { margin: 0; font-size: 1.15rem; color: var(--brass-soft); }
-  .lobby p { margin: .15rem 0 .6rem; font-size: .8rem; color: #cdb998; }
-  .waiting { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .lobby h2 { margin: 0; font-size: 1.1rem; color: var(--brass-soft); }
+  .lobby p { margin: .1rem 0 .55rem; font-size: .78rem; color: #dccaa8; }
+  .waiting { display: flex; flex-wrap: wrap; gap: .45rem; }
   .chip {
-    display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .75rem; border-radius: 10px;
-    background: var(--glass); color: var(--ink); font-size: .88rem; cursor: grab;
+    display: inline-flex; align-items: center; gap: .45rem; padding: .38rem .7rem; border-radius: 10px; cursor: grab;
+    background: var(--glass); color: var(--ink); font-size: .86rem;
     box-shadow: 0 6px 16px -8px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(210 171 103 / .7);
   }
   .chip small { color: #7a6440; font-size: .72rem; }
-  .chip .dot { width: .6em; height: .6em; border-radius: 50%; }
-  .entrance { text-align: center; font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: var(--brass); }
-  .entrance span { display: block; width: 74px; height: 86px; margin: 0 auto .35rem; border-radius: 6px 6px 0 0; background: linear-gradient(rgb(240 178 74 / .55), rgb(240 178 74 / .15)); box-shadow: 0 0 30px rgb(240 178 74 / .35), inset 0 0 0 2px var(--brass); }
-  .ground { height: 14px; margin: 0 -2%; border-radius: 3px; background: linear-gradient(#24364f, #0c1524); }
+  .street { width: min(108%, 1060px); height: 22px; margin-top: -1px; position: relative; z-index: 1; border-radius: 3px; background: linear-gradient(#26384f, #0b1422); box-shadow: 0 -10px 40px rgb(240 178 74 / .15); }
 
-  @container (width < 640px) {
-    .floor { grid-template-columns: repeat(2, 1fr); }
-    .floor-no { display: none; }
+
+  /* ---------- Build animation ---------- */
+  .tower.animate .pillar { animation: grow var(--total) cubic-bezier(.4, 0, .2, 1) both; }
+  .tower.animate .lobby { animation: rise .7s cubic-bezier(.2, .8, .2, 1) both; }
+  .tower.animate .floor { animation: rise .65s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d); }
+  .tower.animate .room.lit img { animation: lights-on .8s ease-out both; animation-delay: var(--l); }
+  .tower.animate .plate, .tower.animate .state, .tower.animate .drop { animation: fade-in .5s ease-out both; animation-delay: var(--p); }
+  .tower.animate .roof { animation: drop .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--r); }
+  .tower.animate .roof h1 { animation: neon 1.2s steps(1) both; animation-delay: calc(var(--r) + .5s); }
+  .tower.animate .logo { animation: glow-in 1s ease-out both; animation-delay: calc(var(--r) + .9s); }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(46px) scaleY(.9); transform-origin: bottom; } }
+  @keyframes drop { from { opacity: 0; transform: translateY(-70px); } }
+  @keyframes grow { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+  @keyframes lights-on { from { filter: brightness(.16) saturate(.4); } 55% { filter: brightness(1.12) saturate(1.05); } to { filter: none; } }
+  @keyframes fade-in { from { opacity: 0; transform: translateY(-6px); } }
+  @keyframes glow-in { from { opacity: 0; box-shadow: none; } }
+  @keyframes neon {
+    0% { opacity: .1; text-shadow: none; } 12% { opacity: 1; } 18% { opacity: .2; } 26% { opacity: 1; }
+    34% { opacity: .35; } 42% { opacity: 1; text-shadow: 0 0 18px rgb(240 178 74 / .6); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tower.animate *, .tower.animate .pillar { animation: none !important; }
+    .room, .room:hover { transition: none; transform: none; }
   }
 
   /* ---------- Side panel ---------- */
-  .panel {
-    position: sticky; top: 1.5rem; display: grid; gap: 1.3rem; padding: 1.3rem; border-radius: 16px;
-    background: rgb(25 45 73 / .72); border: 1px solid rgb(210 171 103 / .25);
-    box-shadow: 0 30px 60px -30px rgb(0 0 0 / .8);
+  .panel { display: grid; gap: 1.3rem; align-content: start; padding: 1.4rem; background: rgb(16 30 51 / .96); border-inline-start: 1px solid rgb(210 171 103 / .22); }
+  .panel h3 { margin: 0 0 .6rem; font-size: 1.05rem; color: var(--brass-soft); }
+  .quota { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .quota label { display: grid; gap: .25rem; font-size: .78rem; color: #9fb0c6; }
+  .quota label b { color: #e8edf4; font-size: .9rem; }
+  .quota input {
+    width: 100%; padding: .5rem .6rem; border-radius: 10px; font: inherit; font-size: 1rem;
+    background: rgb(255 255 255 / .06); color: white; border: 1px solid rgb(210 171 103 / .35);
   }
-  .panel h3 { margin: 0 0 .55rem; font-size: 1.05rem; color: var(--brass-soft); }
-  .quota { display: grid; gap: .45rem; }
-  .quota div { display: grid; grid-template-columns: 3rem 1fr auto; gap: .6rem; align-items: center; font-size: .88rem; }
-  .bar { height: 6px; border-radius: 6px; background: rgb(255 255 255 / .12); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--brass), var(--amber)); border-radius: 6px; }
-  .quota small, .muted { color: #9fb0c6; font-size: .8rem; }
-  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; font-size: .86rem; }
-  .list li { display: flex; gap: .5rem; align-items: baseline; }
-  .list .k { color: var(--brass); min-width: 5.6rem; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; }
+  .quota input:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+  .btn { display: block; width: 100%; padding: .75rem; border-radius: 12px; font: inherit; font-size: .95rem; cursor: pointer; border: 1px solid rgb(210 171 103 / .5); background: transparent; color: var(--brass-soft); }
+  .btn.primary { background: linear-gradient(var(--brass), #b98d45); color: var(--night); border-color: transparent; font-weight: 600; }
+  .btn:focus-visible { outline: 2px solid var(--brass-soft); outline-offset: 2px; }
+  .stats { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .stats span { padding: .25rem .6rem; border-radius: 999px; font-size: .78rem; background: rgb(255 255 255 / .07); }
+  .alerts { display: grid; gap: .45rem; }
   .alert { padding: .55rem .7rem; border-radius: 10px; font-size: .82rem; line-height: 1.35; }
   .alert.red { background: rgb(224 99 75 / .16); border: 1px solid rgb(224 99 75 / .5); }
   .alert.amber { background: rgb(240 178 74 / .12); border: 1px solid rgb(240 178 74 / .45); }
-  .btn { display: block; width: 100%; padding: .7rem; border-radius: 12px; font: inherit; font-size: .92rem; cursor: pointer; border: 1px solid rgb(210 171 103 / .5); background: transparent; color: var(--brass-soft); }
-  .btn.primary { background: linear-gradient(var(--brass), #b98d45); color: var(--night); border-color: transparent; font-weight: 600; }
-  .note { font-size: .75rem; color: #8698b0; line-height: 1.4; }
+  .alert.ok { background: rgb(80 170 120 / .14); border: 1px solid rgb(80 170 120 / .45); }
+  .note { font-size: .75rem; color: #8698b0; line-height: 1.45; margin: 0; }
 
   @media (width < 1000px) {
     .layout { grid-template-columns: 1fr; }
-    .panel { position: static; }
+    .panel { border-inline-start: 0; border-block-start: 1px solid rgb(210 171 103 / .22); }
   }
 </style>
 </head>
@@ -177,124 +205,208 @@
 
 <header class="topbar">
   <span class="brand">Enev Group<small>Стаи</small></span>
-  <span class="trip">Виена и Залцбург · 12–15.03.2027 · 16 гости + 3 персонал</span>
+  <span class="trip">Виена и Залцбург · 12–15.03.2027 · 17 гости + 3 персонал</span>
   <span class="views" aria-label="Изглед"><span class="on">Хотел</span><span>Списък</span></span>
 </header>
 
 <main class="layout">
-  <section class="hotel" aria-label="Hotel Lindenhof">
-    <div class="roof">
-      <h1>Hotel Lindenhof</h1>
-      <p>Виена · 12 – 14 март</p>
-    </div>
-
-    <div class="floors">
-      <!-- Floor 3 -->
-      <div class="floor">
-        <span class="floor-no">3</span>
-        <article class="room">
-          <img src="tiles/dbl.webp" alt="">
-          <span class="label"><b>301</b> DBL</span>
-          <div class="plate"><span class="who"><span class="dot" style="background:#3f7d5c"></span>Иван и Мария Петрови</span></div>
-        </article>
-        <article class="room">
-          <img src="tiles/dbl.webp" alt="">
-          <span class="label"><b>302</b> DBL</span>
-          <div class="plate"><span class="who"><span class="dot" style="background:#8a4f7d"></span>Георги и Анна Димови</span></div>
-        </article>
-        <article class="room empty">
-          <img src="tiles/twin.webp" alt="">
-          <span class="label"><b>303</b> TWIN</span>
-          <span class="state">свободна</span>
-          <span class="drop">пусни тук</span>
-        </article>
-      </div>
-
-      <!-- Floor 2 -->
-      <div class="floor">
-        <span class="floor-no">2</span>
-        <article class="room problem">
-          <img src="tiles/dbl.webp" alt="">
-          <span class="label"><b>201</b> DBL</span>
-          <span class="state">провери</span>
-          <div class="plate"><span class="who"><span class="dot" style="background:#7d5a9c"></span>Тодор Стоянов · Борис Лазаров</span><span class="msg">Тодор е платил единична стая</span></div>
-        </article>
-        <article class="room partial">
-          <img src="tiles/twin.webp" alt="">
-          <span class="label"><b>202</b> TWIN</span>
-          <span class="state">1 свободно място</span>
-          <div class="plate"><span class="who"><span class="dot" style="background:#5f8a3a"></span>Даниела Костова</span></div>
-        </article>
-        <article class="room">
-          <img src="tiles/dbl.webp" alt="">
-          <span class="label"><b>203</b> DBL</span>
-          <div class="plate"><span class="who"><span class="dot" style="background:#b0533f"></span>Николай и Цвета Василеви</span></div>
-        </article>
-      </div>
-
-      <!-- Floor 1: staff -->
-      <div class="floor">
-        <span class="floor-no">1</span>
-        <article class="room">
-          <img src="tiles/dbl.webp" alt="">
-          <span class="label"><b>101</b> DBL</span>
-          <div class="plate"><span class="role">Гид</span><span class="who">Стефка Иванова</span></div>
-        </article>
-        <article class="room">
-          <img src="tiles/dbl.webp" alt="">
-          <span class="label"><b>102</b> DBL</span>
-          <div class="plate"><span class="role">Придружител</span><span class="who">Радка Костадинова</span></div>
-        </article>
-        <article class="room">
-          <img src="tiles/dbl.webp" alt="">
-          <span class="label"><b>103</b> DBL</span>
-          <div class="plate"><span class="role">Шофьор</span><span class="who">Димитър Колев</span></div>
-        </article>
-      </div>
-    </div>
-
-    <div class="lobby">
-      <div>
-        <h2>Фоайе</h2>
-        <p>Още не са настанени. Хвани някого и го пусни в стая.</p>
-        <div class="waiting">
-          <span class="chip"><span class="dot" style="background:#4f7fa8"></span>Христина Маринова <small>търси съквартирантка</small></span>
-          <span class="chip"><span class="dot" style="background:#c08a3e"></span>Велислава Тодорова <small>търси съквартирантка</small></span>
-        </div>
-      </div>
-      <div class="entrance"><span></span>вход</div>
-    </div>
-    <div class="ground"></div>
+  <section class="stage" aria-label="Хотелът">
+    <div class="tower" id="tower"></div>
+    <div class="street"></div>
   </section>
 
   <aside class="panel">
-    <div>
+    <form id="quota-form">
       <h3>Квота от хотела</h3>
       <div class="quota">
-        <div><b>DBL</b><span class="bar"><i style="width:100%"></i></span><small>7 / 7</small></div>
-        <div><b>TWIN</b><span class="bar"><i style="width:50%"></i></span><small>1 / 2</small></div>
+        <label><b>SGL</b>единична<input type="number" name="SGL" min="0" max="12" value="4"></label>
+        <label><b>DBL</b>двойна<input type="number" name="DBL" min="0" max="12" value="5"></label>
+        <label><b>TWIN</b>две легла<input type="number" name="TWIN" min="0" max="12" value="2"></label>
+        <label><b>TPL</b>тройна<input type="number" name="TPL" min="0" max="12" value="1"></label>
       </div>
-    </div>
+      <p class="note" style="margin-top:.6rem">Смени бройките и натисни бутона: хотелът се строи наново и хората се разпределят автоматично.</p>
+      <div style="margin-top:.8rem"><button class="btn primary" type="submit">Построй хотела</button></div>
+    </form>
+    <div class="stats" id="stats"></div>
     <div>
-      <h3>Персонал</h3>
-      <ul class="list">
-        <li><span class="k">Гид</span>Стефка Иванова</li>
-        <li><span class="k">Придружител</span>Радка Костадинова</li>
-        <li><span class="k">Шофьор</span>Димитър Колев</li>
-      </ul>
-    </div>
-    <div style="display:grid;gap:.5rem">
       <h3>За проверка</h3>
-      <div class="alert red">Тодор Стоянов е платил единична стая, а е в двойна (201).</div>
-      <div class="alert amber">2 души чакат във фоайето. В 202 има свободно място.</div>
+      <div class="alerts" id="alerts"></div>
     </div>
-    <div style="display:grid;gap:.55rem">
-      <button class="btn primary" type="button">Разпредели автоматично</button>
-      <button class="btn" type="button">Принтирай за хотела</button>
-    </div>
-    <p class="note">Скица: DBL и TWIN са с истинските снимки; персоналът временно е в DBL, докато дойде снимката на SGL. TPL също идва. Всички имена са измислени.</p>
+    <button class="btn" type="button">Принтирай за хотела</button>
+    <p class="note">Скица: DBL и TWIN са с истинските снимки. SGL, TPL, фоайето и нощният град ползват заместител, докато дойдат техните снимки (виж design/image-prompts.md). Всички имена са измислени.</p>
   </aside>
 </main>
 
+<div id="assets" hidden>
+  <img data-key="SGL" src="tiles/sgl.webp" alt="">
+  <img data-key="DBL" src="tiles/dbl.webp" alt="">
+  <img data-key="TWIN" src="tiles/twin.webp" alt="">
+  <img data-key="TPL" src="tiles/tpl.webp" alt="">
+  <img data-key="LOGO" src="tiles/enev-logo.png" alt="">
+</div>
+
+<script>
+  // ---- Made-up trip data (in the app this comes from Enev Group Management) ----
+  const STAFF = [
+    { name: 'Стефка Иванова', role: 'Гид' },
+    { name: 'Радка Костадинова', role: 'Придружител' },
+    { name: 'Димитър Колев', role: 'Шофьор' },
+  ];
+  const BOOKINGS = [
+    { names: ['Иван', 'Мария'], family: 'Петрови', color: '#3f7d5c' },
+    { names: ['Георги', 'Анна'], family: 'Димови', color: '#8a4f7d' },
+    { names: ['Николай', 'Цвета'], family: 'Василеви', color: '#b0533f' },
+    { names: ['Пламен', 'Силвия'], family: 'Илиеви', color: '#4f7fa8' },
+    { names: ['Петя', 'Калин', 'Ния'], family: 'Георгиеви', color: '#c08a3e' },
+    { names: ['Тодор Стоянов'], color: '#7d5a9c', paidSingle: true, g: 'm' },
+    { names: ['Борис Лазаров'], color: '#5c8f8f', g: 'm' },
+    { names: ['Даниела Костова'], color: '#5f8a3a', g: 'f' },
+    { names: ['Христина Маринова'], color: '#a86a8a', g: 'f' },
+    { names: ['Велислава Тодорова'], color: '#8a7a3a', g: 'f' },
+    { names: ['Елена Николова'], color: '#6a7fb0', g: 'f' },
+  ];
+
+  const CAPACITY = { SGL: 1, DBL: 2, TWIN: 2, TPL: 3 };
+  // Image addresses come from the hidden #assets images, so they resolve like any static image.
+  const TILE = Object.fromEntries([...document.querySelectorAll('#assets img')].map(i => [i.dataset.key, i.src]));
+  const PER_FLOOR = 3;
+
+  // ---- Auto-assign: staff -> SGL, paid single -> SGL, 3 -> TPL, 2 -> DBL (else TWIN), singles paired in TWIN by gender ----
+  function assign(quota) {
+    const rooms = [];
+    for (const type of ['SGL', 'DBL', 'TWIN', 'TPL']) {
+      for (let i = 0; i < quota[type]; i++) rooms.push({ type, guests: [] });
+    }
+    const free = (type) => rooms.find(r => r.type === type && r.guests.length === 0);
+    const waiting = [];
+
+    for (const s of STAFF) {
+      const room = free('SGL') || free('TWIN') || free('DBL');
+      room ? room.guests.push({ name: s.name, role: s.role }) : waiting.push({ name: s.name, note: s.role.toLowerCase() });
+    }
+    const people = (b) => b.names.map(n => ({ name: b.family ? `${n} ${b.family}` : n, short: n, color: b.color, paidSingle: b.paidSingle, family: b.family, g: b.g }));
+    const singles = [];
+    for (const b of BOOKINGS) {
+      const size = b.names.length;
+      if (size === 1) { (b.paidSingle && free('SGL')) ? free('SGL').guests.push(...people(b)) : singles.push(...people(b)); continue; }
+      const room = size === 3 ? free('TPL') : (free('DBL') || free('TWIN'));
+      room ? room.guests.push(...people(b)) : waiting.push(...people(b).map(p => ({ ...p, note: 'няма стая' })));
+    }
+    for (const p of singles) {
+      const half = rooms.find(r => r.type === 'TWIN' && r.guests.length === 1 && !r.guests[0].role && r.guests[0].g === p.g);
+      const room = half || free('TWIN') || free('SGL');
+      room ? room.guests.push(p) : waiting.push({ ...p, note: 'търси съквартирант(ка)' });
+    }
+    return { rooms, waiting };
+  }
+
+  // ---- Rendering ----
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  function plateFor(room) {
+    const plate = el('div', 'plate');
+    const g = room.guests;
+    if (g[0].role) {
+      plate.append(el('span', 'role', g[0].role), el('span', 'who', g[0].name));
+      return plate;
+    }
+    const who = el('span', 'who');
+    const dot = el('span', 'dot'); dot.style.background = g[0].color;
+    const sameFamily = g.every(p => p.family && p.family === g[0].family);
+    who.append(dot, sameFamily ? `${g.map(p => p.short).join(g.length > 2 ? ', ' : ' и ')} ${g[0].family}` : g.map(p => p.name).join(' · '));
+    plate.append(who);
+    const paid = g.find(p => p.paidSingle);
+    if (paid && g.length > 1) plate.append(el('span', 'msg', `${paid.short.split(' ')[0]} е платил единична стая`));
+    return plate;
+  }
+
+  function build(quota) {
+    const { rooms, waiting } = assign(quota);
+    const tower = document.getElementById('tower');
+    tower.classList.remove('animate');
+    tower.replaceChildren();
+
+    const floorCount = Math.max(1, Math.ceil(rooms.length / PER_FLOOR));
+    const FLOOR_STEP = 0.42, START = 0.45;
+    const roofAt = START + floorCount * FLOOR_STEP + 0.35;
+    tower.style.setProperty('--r', `${roofAt}s`);
+    tower.style.setProperty('--total', `${roofAt + 0.6}s`);
+
+    // Pillar with the ENEV sign
+    const pillar = el('div', 'pillar');
+    const logo = el('div', 'logo'); const img = el('img'); img.src = TILE.LOGO; img.alt = 'Enev Group'; logo.append(img);
+    pillar.append(logo, el('span', 'vertical', 'Enev Group'));
+
+    const roof = el('div', 'roof');
+    roof.append(el('h1', null, 'Hotel Lindenhof'), el('p', null, 'Виена · 12 – 14 март'));
+
+    const floorsEl = el('div', 'floors');
+    const problems = [], partial = [], empty = [];
+    for (let f = floorCount - 1; f >= 0; f--) {           // top floor first in the page
+      const floor = el('div', 'floor');
+      const delay = START + f * FLOOR_STEP;
+      floor.style.setProperty('--d', `${delay}s`);
+      rooms.slice(f * PER_FLOOR, f * PER_FLOOR + PER_FLOOR).forEach((room, j) => {
+        const no = `${f + 1}0${j + 1}`;
+        const card = el('article', 'room');
+        const pic = el('img'); pic.alt = '';
+        pic.addEventListener('error', () => { if (!pic.dataset.fallback) { pic.dataset.fallback = '1'; pic.src = TILE.DBL; } });
+        pic.src = TILE[room.type];
+        const label = el('span', 'label'); label.append(el('b', null, no), ` ${room.type}`);
+        card.append(pic, label);
+        const lit = delay + 0.5 + j * 0.16;
+        card.style.setProperty('--l', `${lit}s`);
+        card.style.setProperty('--p', `${lit + 0.35}s`);
+
+        const n = room.guests.length;
+        if (n === 0) {
+          card.classList.add('empty'); empty.push(no);
+          card.append(el('span', 'state', 'свободна'), el('span', 'drop', 'пусни тук'));
+        } else {
+          card.classList.add('lit');
+          const paid = room.guests.find(p => p.paidSingle);
+          if (paid && n > 1) { card.classList.add('problem'); card.append(el('span', 'state', 'провери')); problems.push(`${paid.name} е платил единична стая, а е в ${room.type} (${no}).`); }
+          else if (n < CAPACITY[room.type] && !room.guests[0].role) { card.classList.add('partial'); card.append(el('span', 'state', `${CAPACITY[room.type] - n} свободно място`)); partial.push(no); }
+          card.append(plateFor(room));
+        }
+        floor.append(card);
+      });
+      floorsEl.append(floor);
+    }
+
+    const lobby = el('div', 'lobby');
+    lobby.append(el('h2', null, 'Фоайе'));
+    lobby.append(el('p', null, waiting.length ? 'Още не са настанени. Хвани някого и го пусни в стая.' : 'Всички са настанени. Хубава вечер! 🌙'));
+    const wait = el('div', 'waiting');
+    for (const p of waiting) {
+      const chip = el('span', 'chip'); const dot = el('span', 'dot'); dot.style.background = p.color || 'var(--brass)';
+      chip.append(dot, p.name, el('small', null, p.note || ''));
+      wait.append(chip);
+    }
+    lobby.append(wait);
+
+    tower.append(pillar, roof, floorsEl, lobby);
+    void tower.offsetWidth;                                  // restart the animation
+    tower.classList.add('animate');
+
+    // Panel: stats and checks
+    const guests = BOOKINGS.reduce((s, b) => s + b.names.length, 0);
+    const stats = document.getElementById('stats');
+    stats.replaceChildren(...[`${rooms.length} стаи`, `${floorCount} етажа`, `${guests} гости + ${STAFF.length} персонал`].map(t => el('span', null, t)));
+    const alerts = document.getElementById('alerts');
+    const items = [
+      ...problems.map(t => ['red', t]),
+      ...(waiting.length ? [['amber', `${waiting.length} чакат във фоайето: ${waiting.map(p => p.name).join(', ')}.`]] : []),
+      ...(partial.length ? [['amber', `Свободно място в ${partial.join(', ')}.`]] : []),
+      ...(empty.length ? [['amber', `Празни стаи: ${empty.join(', ')}. Може да ги върнеш на хотела.`]] : []),
+    ];
+    alerts.replaceChildren(...(items.length ? items : [['ok', 'Всичко е наред. Всички са у дома.']]).map(([kind, t]) => el('div', `alert ${kind}`, t)));
+  }
+
+  const form = document.getElementById('quota-form');
+  const readQuota = () => Object.fromEntries(['SGL', 'DBL', 'TWIN', 'TPL'].map(k => [k, Math.max(0, Math.min(12, Number(form.elements[k].value) || 0))]));
+  form.addEventListener('submit', (e) => { e.preventDefault(); build(readQuota()); });
+  build(readQuota());
+</script>
 </body>
 </html>
