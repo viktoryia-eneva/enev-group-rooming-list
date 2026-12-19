@@ -95,7 +95,7 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
       <section className="card step" aria-labelledby="step2">
         <h2 id="step2"><span className="step-no">2</span>{t.step2}</h2>
         <p className="muted small">{t.autoAssignHint}</p>
-        <button type="button" className="btn primary big" onClick={assignAll} disabled={rooms.length === 0}>{t.autoAssignOne}</button>
+        <button type="button" className="btn primary big" onClick={assignAll} disabled={ROOM_TYPES.every((type) => quota[type] === 0)}>{t.autoAssignOne}</button>
       </section>
 
       <section className="card step" aria-labelledby="step3">
