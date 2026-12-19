@@ -1,0 +1,68 @@
+# Render Blueprint: the API and the app as two services, like Bus Check and
+# the Management System. Secrets are entered in the Render dashboard
+# (sync: false), never written here.
+services:
+  - type: web
+    name: enev-rooming-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.5
+      # postgres URL of the REAL project, user rooming_app (never postgres):
+      # ENEV_REAL_DATABASE_URL in backend/local-secrets.txt
+      - key: ENEV_DATABASE_URL
+        sync: false
+      # the same values as Enev Group Management (same shared password)
+      - key: ENEV_PASSWORD_HASH
+        sync: false
+      - key: ENEV_SECRET_KEY
+        generateValue: true
+      # Management's address and the key of its read-only rooming door
+      - key: ENEV_MANAGEMENT_URL
+        value: https://enev-group-backend.onrender.com
+      - key: ENEV_ROOMING_API_KEY
+        sync: false
+      # address of the app below, e.g. https://enev-rooming.onrender.com
+      - key: ENEV_FRONTEND_URL
+        sync: false
+      # Daily backups need a persistent disk (paid plan): add a disk mounted
+      # at /var/data and set ENEV_BACKUP_DIR=/var/data/backups
+
+  - type: web
+    name: enev-rooming
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: false
+    envVars:
+      # address of the API above, e.g. https://enev-rooming-api.onrender.com
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      # the app updates itself only if these are always fresh
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

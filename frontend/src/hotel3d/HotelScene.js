@@ -10,6 +10,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
@@ -38,7 +39,8 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v))
 let templatesPromise = null
 function loadTemplates() {
   if (!templatesPromise) {
-    const loader = new GLTFLoader()
+    // The models are compressed (meshopt geometry, WebP textures): design/models → public/models
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     templatesPromise = Promise.all(NAMES.map((n) => loader.loadAsync(`/models/${n}.glb`).then((g) => g.scene)))
       .then((scenes) => {
         const templates = Object.fromEntries(scenes.map((s, i) => [NAMES[i].toUpperCase(), s]))

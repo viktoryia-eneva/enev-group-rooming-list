@@ -105,7 +105,11 @@ async def protect_api(request, call_next):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5174", os.environ.get("ENEV_FRONTEND_URL", "").rstrip("/")],
+    # On Render (which sets RENDER) only the app's own address may call the API
+    allow_origins=[o for o in (
+        None if os.environ.get("RENDER") else "http://localhost:5174",
+        os.environ.get("ENEV_FRONTEND_URL", "").rstrip("/"),
+    ) if o],
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],

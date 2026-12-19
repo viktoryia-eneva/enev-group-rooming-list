@@ -95,7 +95,7 @@ The three lists come from one table built on the server (`backend/exports.py`): 
 
 ## Step 5 – The 3D hotel view ✅ built (first version)
 
-A "List / 3D hotel" switch on the hotel's page (`frontend/src/hotel3d/`). The building is made from the stay's rooms with the Blender modules (`frontend/public/models/`, three.js 0.187 loaded only when the view opens). People move by dragging a chip from the lobby or a room onto a room, or by tapping the chip and then the room; a booking moves together; dragging onto the lobby takes them out. "Suggest rooming" is there too. Every move uses the list's API. Checked in the browser on made-up data. Still open: compressing the models (~10 MB) and lighter lighting for phones (before release), and the owner doing one real trip fully in this view.
+A "List / 3D hotel" switch on the hotel's page (`frontend/src/hotel3d/`). The building is made from the stay's rooms with the Blender modules (`frontend/public/models/`, three.js 0.187 loaded only when the view opens). People move by dragging a chip from the lobby or a room onto a room, or by tapping the chip and then the room; a booking moves together; dragging onto the lobby takes them out. "Suggest rooming" is there too. Every move uses the list's API. Checked in the browser on made-up data. The models are compressed (meshopt + WebP, 10 MB → 1.9 MB, material names kept: the scene finds lamps and walls by them). Still open: lighter lighting for phones if they turn out slow, and the owner doing one real trip fully in this view.
 
 Agreed look: `design/hotel-3d.html` (run `node design/serve.mjs`). Real 3D with Three.js; the room modules come from the owner's Blender file `design/blender/ENE-Vallery-Hotel.blend`, exported by `design/blender/export_rooms.py` to `design/models/*.glb` (SGL and TPL are derived from DBL and TWIN).
 
@@ -111,7 +111,9 @@ Agreed look: `design/hotel-3d.html` (run `node design/serve.mjs`). Real 3D with 
 
 ---
 
-## Step 6 – Live
+## Step 6 – Live (prepared, not deployed)
+
+Ready in the repo: `render.yaml` (API + static site, like Bus Check; secrets only in the Render dashboard), the PWA (`frontend/public/manifest.webmanifest`, `sw.js`, the existing icons), CORS on Render limited to `ENEV_FRONTEND_URL`, API docs off unless `ENEV_ENABLE_DOCS=1`. The built app and the models were checked in the browser; the service worker could not be tried in the built-in browser (it does not allow workers) and needs a check in Chrome once live. Left for the owner: push, create the Blueprint in Render and fill in the secrets. The free plan has no disk, so the API's daily backup is off there (paid disk → `ENEV_BACKUP_DIR`).
 
 - Render: the API (with a disk for backups) and the static site. `ENEV_ROOMING_API_KEY` set in both apps.
 - PWA: manifest, icons from the ENEV logo, service worker; installable on computer and phone.

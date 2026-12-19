@@ -6,7 +6,7 @@ Read this file at the start of every session. See `README.md` for the idea, plan
 A cozy rooming-list app for Enev Group. It reads trips, bookings and passengers from **Enev Group Management** (`viktoryia-eneva/enev-group-management`, PostgreSQL on Supabase), lets the office assign people (and staff: guide, escort, driver) to SGL / DBL / TWIN / TPL rooms in a symbolic hotel view or a plain list view, and exports a printable rooming list for the hotel.
 
 ## Status
-Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch `rooming-door` there), backend and the list-view frontend built (Step 3), printed lists and Excel built (Step 4), first 3D hotel view built (Step 5); going live (Step 6) is next. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). The build plan is in `docs/PLAN.md`: follow its steps in order and tick off what is done there.
+Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch `rooming-door` there), backend and the list-view frontend built (Step 3), printed lists and Excel built (Step 4), first 3D hotel view built (Step 5), going live prepared (Step 6: `render.yaml`, PWA) and waiting for the owner to push and set up Render. The decisions are in `README.md` → "Decisions" (data through a read-only Management API endpoint with an API key; own `rooming` schema in the same Supabase project; same stack and same shared password as Management; single supplement recorded only here). The build plan is in `docs/PLAN.md`: follow its steps in order and tick off what is done there.
 
 ## Map
 | Path | What |
@@ -23,6 +23,7 @@ Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch 
 | `backend/local-secrets.txt`, `backend/backups/` | Secrets and client data – git-ignored, never read aloud or commit |
 | `frontend/` | React 19 + Vite: login, trip picker, staff, hotels, quota, list view with warnings (`src/pages/`); `src/api.js` is the only place that calls the API; words in `src/translations.js` (bg + en) |
 | `frontend/src/hotel3d/` | The 3D hotel: `HotelScene.js` (plain three.js, built from the rooms) and `HotelView.jsx` (lobby, drag and drop, same API as the list); models in `frontend/public/models/` |
+| `render.yaml` | Render Blueprint: `enev-rooming-api` + the static app `enev-rooming`; secrets are entered in the dashboard, never here |
 | `design/` | The agreed look: 3D hotel sketch, Blender source and export script |
 
 ## Commands

@@ -1,0 +1,17 @@
+{
+  "name": "Enev Group · Стаи",
+  "short_name": "Стаи",
+  "description": "Кой с кого спи – разпределението по стаи за пътуванията на Enev Group.",
+  "lang": "bg",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f1e8",
+  "theme_color": "#192d49",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
