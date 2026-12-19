@@ -115,6 +115,8 @@ function TripPage({ tripId, language, onBack }) {
 
 function Staff({ trip, t, run }) {
   const [form, setForm] = useState({ role: 'escort', name: '', phone: '' })
+  // A new form after each add, so the emptied name field is not shown as an error
+  const [formKey, setFormKey] = useState(0)
   const known = new Set(trip.staff.map((s) => s.name.trim().toLowerCase()))
   // Guides already written on the buses in Management, not added here yet
   const suggested = trip.buses.filter((bus) => bus.guide && !known.has(bus.guide.trim().toLowerCase()))
@@ -122,7 +124,10 @@ function Staff({ trip, t, run }) {
   async function add(event) {
     event.preventDefault()
     const done = await run(() => api(`/trips/${trip.id}/staff`, { method: 'POST', body: form }), t.staffAdded)
-    if (done) setForm({ role: form.role, name: '', phone: '' })
+    if (done) {
+      setForm({ role: form.role, name: '', phone: '' })
+      setFormKey((k) => k + 1)
+    }
   }
 
   return (
@@ -162,7 +167,7 @@ function Staff({ trip, t, run }) {
           ))}
         </div>
       )}
-      <form className="inline-form" onSubmit={add}>
+      <form key={formKey} className="inline-form" onSubmit={add}>
         <label>
           <span>{t.role}</span>
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
