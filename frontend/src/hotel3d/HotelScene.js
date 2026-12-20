@@ -1,6 +1,6 @@
 /* The symbolic 3D hotel of one stay (agreed look: design/hotel-3d.html).
    It is built from the stay's rooms, never from a real hotel's layout:
-   a gold-lit base, a ground floor (reception, bar, lounge), 1-3 rooms per
+   a gold-lit base, a ground floor (reception, bar, lounge), 1-5 rooms per
    floor, a roof terrace on every column and the hotel's name above.
    Occupied rooms are lit, empty rooms stay dark. The room modules come from
    the owner's Blender file (design/blender → public/models/*.glb).
@@ -24,7 +24,10 @@ const BASE_W = 5.8
 const STUDIO = 0xefe8dc
 const VIEW_DIR = new THREE.Vector3(3.7, 8.5, 19).normalize()   // the camera angle from the Blender file
 const NAMES = ['sgl', 'dbl', 'twin', 'tpl', 'lobby', 'bar', 'lounge', 'base', 'roof']
-const GROUND = { 1: ['LOBBY'], 2: ['LOBBY', 'BAR'], 3: ['BAR', 'LOBBY', 'LOUNGE'] }
+const GROUND = {
+  1: ['LOBBY'], 2: ['LOBBY', 'BAR'], 3: ['BAR', 'LOBBY', 'LOUNGE'],
+  4: ['BAR', 'LOBBY', 'LOUNGE', 'BAR'], 5: ['LOUNGE', 'BAR', 'LOBBY', 'BAR', 'LOUNGE'],
+}
 const WALLS = [null, '#cdd5c3', '#ead0c0', '#cbd5df', '#ecd9b0', '#dcc9d6']
 const GLOW = /Luminous shade|City gold|City lights/
 const SHELL = /Midnight navy|Navy trim|Blue hour glazing/       // the building itself never dims
@@ -64,8 +67,13 @@ export const preloadModels = () => loadTemplates().catch(() => {})
 
 export const isPhone = () => innerWidth < 760
 
-/* Rooms per floor: a phone held upright gets a taller, narrower hotel */
-const colsFor = (count) => (count <= 4 ? 1 : (count <= 10 || isPhone()) ? 2 : 3)
+/* Rooms per floor: a big group gets a wider hotel, not a thin tower;
+   a phone held upright gets a taller, narrower one */
+const colsFor = (count) => {
+  if (count <= 4) return 1
+  if (count <= 10 || isPhone()) return count > 30 && isPhone() ? 3 : 2
+  return count <= 24 ? 3 : count <= 48 ? 4 : 5
+}
 
 export class HotelScene {
   /* stage: the element to fill. makePlate(room) -> HTMLElement for a room's plate.
@@ -319,6 +327,7 @@ export class HotelScene {
       return room
     })
     const roomStart = 0.3 + ground.length * 0.38 + 0.2
+    const step = Math.min(0.28, 9 / Math.max(rooms.length, 1))   // a big hotel still builds in ~10 s
 
     const roomsBuilt = rooms.map((data, i) => {
       const f = Math.floor(i / cols)
@@ -332,7 +341,7 @@ export class HotelScene {
       room.to = new THREE.Vector3(x, y, 0)
       room.from = new THREE.Vector3(x + (i % 2 ? -1.4 : 1.4), y + 6.5, 0)
       room.tilt = i % 2 ? 0.15 : -0.15
-      room.start = roomStart + i * 0.28
+      room.start = roomStart + i * step
       room.lit = data.guests.length > 0
       this.byId.set(data.id, room)
       return room
@@ -347,7 +356,7 @@ export class HotelScene {
       return {
         group, glow: [], inside: [], lit: false, isRoof: true,
         to: top.to.clone(), from: top.to.clone().add(new THREE.Vector3(0, 5, 0)),
-        start: roomStart + rooms.length * 0.28 + 0.4 + c * 0.22,
+        start: roomStart + rooms.length * step + 0.4 + c * 0.22,
       }
     })
 
@@ -375,10 +384,10 @@ export class HotelScene {
     this.signEl.className = 'hotel-sign'
     this.signKey = null
     const sign = new CSS2DObject(this.signEl)
-    sign.position.set(0, top + 2.6, 0)
+    sign.position.set(0, top + 3.3, 0)
     this.hotel.add(sign)
 
-    this.frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 3.0, 2))
+    this.frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 3.8, 2))
     this.fitCamera()
     this.animated = animate
     this.intro = animate
@@ -501,7 +510,8 @@ export class HotelScene {
       const level = this.lightLevel(r, t)
       if (level < 1) allLit = false
       const warm = this.allHome ? 1.18 + (this.reduceMotion ? 0 : 0.1 * Math.sin(now / 900 + (Number(r.no) || 0))) : 1
-      this.setLight(r, r.lit ? level * warm : 0)
+      const focus = r.hover || r.target
+      this.setLight(r, r.lit ? level * warm * (focus ? 1.45 : 1) : (focus ? 0.45 * level : 0))
       if (level > 0.5 && r.label && !r.shown) {
         r.shown = true
         r.label.element.classList.add('show')

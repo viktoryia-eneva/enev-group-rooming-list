@@ -490,7 +490,7 @@ body.printing { overflow: hidden; }
 .plate.show { opacity: 1; translate: 0 0; }
 .plate .line { display: inline-flex; align-items: center; gap: 0.35rem; }
 .plate .line b { font-weight: 600; color: #8a6a2f; }
-.plate .dot { inline-size: 7px; block-size: 7px; border-radius: 50%; flex: none; background: transparent; }
+.plate .dot { inline-size: 7px; block-size: 7px; border-radius: 50%; flex: none; background: var(--c, transparent); }
 .plate .full { display: none; padding-block-start: 0.25rem; }
 .plate .who { display: block; font-size: 12.5px; }
 .plate .msg { display: block; font-size: 10.5px; color: var(--red); }
@@ -502,6 +502,20 @@ body.printing { overflow: hidden; }
 .plate.empty { background: rgb(7 14 25 / 0.72); color: #c9d3e0; box-shadow: inset 0 0 0 1px rgb(210 171 103 / 0.35); }
 .plate.empty .line b { color: #d2ab67; }
 .plate.hover, .plate.drop-target { box-shadow: 0 10px 26px -6px rgb(0 0 0 / 0.8), inset 0 0 0 2px #d2ab67; }
+/* A room's plate opens only under the mouse (or while dropping someone on
+   it), so the hotel itself stays in view. A room that needs a look keeps a
+   small glowing pin: orange = free beds, red = a problem. */
+.plate:not(.lobby):not(.hover):not(.drop-target) {
+  padding: 0; background: none; box-shadow: none; pointer-events: none;
+}
+.plate:not(.lobby):not(.hover):not(.drop-target) :is(.line b, .name, .full) { display: none; }
+.plate:not(.lobby):not(.hover):not(.drop-target) .dot { background: transparent; box-shadow: none; }
+.plate.partial:not(.hover):not(.drop-target) .dot,
+.plate.problem:not(.hover):not(.drop-target) .dot {
+  inline-size: 9px; block-size: 9px; background: #f0b24a; box-shadow: 0 0 0 2px rgb(255 248 236 / 0.85), 0 0 12px 2px rgb(240 178 74 / 0.8);
+}
+.plate.problem:not(.hover):not(.drop-target) .dot { background: #e0634b; box-shadow: 0 0 0 2px rgb(255 248 236 / 0.85), 0 0 12px 2px rgb(224 99 75 / 0.85); }
+.plate.hover, .plate.drop-target { z-index: 2; }
 
 /* The hotel's name above the roof, writing itself in */
 .hotel-sign { text-align: center; opacity: 0; }
@@ -509,7 +523,11 @@ body.printing { overflow: hidden; }
 .hotel-sign-title { font-family: Georgia, 'Times New Roman', serif; font-size: 26px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--navy); white-space: nowrap; }
 .hotel-sign-title span { display: inline-block; opacity: 0; white-space: pre; }
 .hotel-sign.show .hotel-sign-title span { animation: letter-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 55ms) forwards; }
-.hotel-sign-sub { font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: #9a7434; }
+.hotel-sign-sub {
+  display: inline-block; margin-block-start: 0.3rem; padding: 0.15rem 0.7rem; border-radius: 999px;
+  background: rgb(255 248 236 / 0.85); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #9a7434;
+}
+.hotel-sign-sub:empty { display: none; }
 @keyframes letter-in {
   0% { opacity: 0; translate: 0 0.5em; filter: blur(4px); color: #c9973f; text-shadow: 0 0 18px rgb(240 178 74 / 0.9); }
   60% { opacity: 1; filter: blur(0); color: #c9973f; text-shadow: 0 0 14px rgb(240 178 74 / 0.7); }

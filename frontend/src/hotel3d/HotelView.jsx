@@ -236,7 +236,7 @@ const el = (tag, cls, text) => {
 }
 const firstName = (name) => (name ?? '').split(' ')[0]
 
-/* The plate on a room: a dot, the room's name, short names; full names on hover.
+/* The plate on a room, opened on hover: a dot, the room's name, short names and full names.
    Built with textContent only, never HTML. */
 function plateFor(room, { t }) {
   const plate = el('div', 'plate')
@@ -251,7 +251,7 @@ function plateFor(room, { t }) {
     full.append(el('span', 'who', t.emptyRoom))
   } else {
     const staff = g.find((p) => p.kind === 'staff')
-    dot.style.background = colorFor(staff ?? g[0])
+    dot.style.setProperty('--c', colorFor(staff ?? g[0]))
     line.append(el('span', 'name', g.map((p) => firstName(p.name)).join(' · ')))
     for (const p of g) full.append(el('span', 'who', p.kind === 'staff' ? `${p.name} · ${t[`role_${p.role}`]}` : (p.name ?? `#${p.passenger_id}`)))
     const supplement = room.room_type !== 'SGL' && g.find((p) => p.single_supplement)
