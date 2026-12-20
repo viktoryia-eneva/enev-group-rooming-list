@@ -6,6 +6,10 @@ services:
     name: enev-rooming-api
     runtime: python
     plan: free
+    # next to the database and Management (both in Frankfurt): every query
+    # from Oregon would cross the ocean. Render cannot move a service, so a
+    # new region means a new service.
+    region: frankfurt
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT

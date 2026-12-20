@@ -273,6 +273,7 @@ def health():
 @app.get("/trips")
 def get_trips():
     """Trips from Management, with how many hotel stays each has here."""
+    management.forget_trips()      # back at the trip list: fresh trips from now on
     trips = management.fetch_trips()
     with get_connection() as connection:
         counts = {

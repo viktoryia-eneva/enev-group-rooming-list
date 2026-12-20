@@ -7,9 +7,12 @@ Settings (environment, or backend/local-secrets.txt via start.bat):
   ENEV_MANAGEMENT_URL    e.g. https://<management-api>.onrender.com
   ENEV_ROOMING_API_KEY   the same key as ENEV_ROOMING_API_KEY in Management
 """
+import copy
 import json
 import logging
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -17,6 +20,11 @@ logger = logging.getLogger(__name__)
 # Render may need up to a minute to wake Management after a quiet spell
 TIMEOUT_SECONDS = 75
 DOOR = "/integrations/rooming"
+# One click often asks for the same trip several times (place a family of
+# four, then show the stay): keep a trip this long instead of asking again.
+TRIP_CACHE_SECONDS = 15
+_trip_cache: dict[int, tuple[float, dict]] = {}
+_trip_cache_lock = threading.Lock()
 
 
 class ManagementUnavailable(Exception):
@@ -54,5 +62,23 @@ def fetch_trips() -> list[dict]:
 
 
 def fetch_trip(trip_id: int) -> dict:
-    """One trip with its active bookings and passengers (no EGN)."""
-    return _get(f"/trips/{int(trip_id)}")
+    """One trip with its active bookings and passengers (no EGN).
+    Kept for TRIP_CACHE_SECONDS; callers get their own copy to change."""
+    trip_id = int(trip_id)
+    now = time.monotonic()
+    with _trip_cache_lock:
+        kept = _trip_cache.get(trip_id)
+    if kept and now - kept[0] < TRIP_CACHE_SECONDS:
+        return copy.deepcopy(kept[1])
+    trip = _get(f"/trips/{trip_id}")
+    with _trip_cache_lock:
+        for old_id in [i for i, (at, _) in _trip_cache.items() if now - at >= TRIP_CACHE_SECONDS]:
+            del _trip_cache[old_id]
+        _trip_cache[trip_id] = (now, trip)
+    return copy.deepcopy(trip)
+
+
+def forget_trips():
+    """Ask Management again next time (e.g. after the office presses refresh)."""
+    with _trip_cache_lock:
+        _trip_cache.clear()
