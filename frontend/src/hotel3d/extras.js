@@ -132,9 +132,14 @@ export function makeBus() {
     if (z < 0) plate.rotation.y = Math.PI
   }
 
-  // the door, front right (the side that faces the hotel)
-  add(new THREE.BoxGeometry(0.5, H - 0.32, 0.022), glass, L - 0.48, lift + (H - 0.32) / 2 + 0.06, W / 2 + 0.036)
-  add(new THREE.BoxGeometry(0.02, H - 0.32, 0.026), pearl, L - 0.48, lift + (H - 0.32) / 2 + 0.06, W / 2 + 0.038)
+  // the door, front right: a dark doorway and two glass leaves that swing out and apart
+  const doorH = H - 0.32
+  const doorY = lift + doorH / 2 + 0.06
+  add(new THREE.BoxGeometry(0.5, doorH, 0.006), black, L - 0.48, doorY, W / 2 + 0.034)
+  const doorLeaves = [-1, 1].map((side) => {
+    const mesh = add(new THREE.BoxGeometry(0.245, doorH, 0.022), glass, L - 0.48 + side * 0.125, doorY, W / 2 + 0.04)
+    return { mesh, closed: mesh.position.clone(), side }
+  })
 
   // windscreen and back window
   const screen = add(new THREE.BoxGeometry(0.02, 0.72, W - 0.12), glass, L + 0.025, lift + H - 0.5, 0)
@@ -167,64 +172,170 @@ export function makeBus() {
   }
 
   bus.scale.setScalar(1.3)
-  bus.userData = { wheels, length: L * 1.3, door: new THREE.Vector3(L / 2 - 0.48, 0, W / 2 + 0.2).multiplyScalar(1.3) }
+  bus.userData = { wheels, doorLeaves, length: L * 1.3, door: new THREE.Vector3(L / 2 - 0.48, 0, W / 2 + 0.2).multiplyScalar(1.3) }
   return bus
 }
 
-/* The bus drives in, stops at the lobby, and its people walk inside. */
+/* The hotel's front door: a gold frame, a navy canopy and two glass leaves
+   that slide apart. */
+export class Entrance {
+  constructor(parent, { x, z, y, width = 1.4, height = 1.6 }) {
+    this.group = new THREE.Group()
+    this.group.position.set(x, y, z)
+    parent.add(this.group)
+    this.width = width
+    const gold = new THREE.MeshStandardMaterial({ color: GOLD, roughness: 0.3, metalness: 0.75 })
+    const navy = new THREE.MeshStandardMaterial({ color: NAVY, roughness: 0.45, metalness: 0.2 })
+    const glass = new THREE.MeshStandardMaterial({
+      color: 0xbfd6e6, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.42, depthWrite: false,
+    })
+    const box = (w, h, d, m, px, py, pz) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m)
+      mesh.position.set(px, py, pz)
+      mesh.castShadow = m !== glass
+      this.group.add(mesh)
+      return mesh
+    }
+    for (const side of [-1, 1]) box(0.07, height, 0.09, gold, side * (width / 2 + 0.035), height / 2, 0)
+    box(width + 0.14, 0.08, 0.09, gold, 0, height + 0.04, 0)
+    box(width + 0.7, 0.07, 0.75, navy, 0, height + 0.12, 0.3)           // the canopy
+    box(width + 0.74, 0.025, 0.78, gold, 0, height + 0.08, 0.3)
+    this.leaves = [-1, 1].map((side) => {
+      const leaf = box(width / 2 - 0.01, height - 0.02, 0.03, glass, side * width / 4, height / 2, 0)
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.42, 0.05), gold)
+      handle.position.set(-side * (width / 4 - 0.08), 0, 0.03)
+      leaf.add(handle)
+      return { leaf, side }
+    })
+    this.k = 0
+  }
+
+  /* k: 0 closed .. 1 open */
+  set(k) {
+    this.k = k
+    for (const { leaf, side } of this.leaves) leaf.position.x = side * (this.width / 4 + (this.width / 2 - 0.05) * k)
+  }
+}
+
+/* A small traveller (with a suitcase), in a coat of a booking colour. */
+function traveller(color) {
+  const g = new THREE.Group()
+  const coat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, transparent: true })
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe8c3a0, roughness: 0.7, transparent: true })
+  const bag = new THREE.MeshStandardMaterial({ color: [0x1b2a47, 0x7a4a2c, 0x3f3f46][Math.floor(Math.random() * 3)], roughness: 0.5, transparent: true })
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 4, 10), coat)
+  body.position.y = 0.33
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), skin)
+  head.position.y = 0.76
+  const suitcase = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.22), bag)
+  suitcase.position.set(0.24, 0.17, -0.08)
+  for (const m of [body, head, suitcase]) { m.castShadow = true; g.add(m) }
+  g.userData.materials = [coat, skin, bag]
+  g.visible = false
+  return g
+}
+
+const WALK_SPEED = 1.8
+
+/* The bus drives in and stops by the lobby; its door opens, the group steps
+   out, walks round the front of the bus to the hotel, the hotel's doors slide
+   open and they go in. */
 export class BusArrival {
-  constructor(parent, { stopX, lobbyX, groundY, z, fromX, animate, people = 5 }) {
+  /* place: { stopX, groundY, z, fromX } for the bus; door: { x, z, floorY,
+     curbZ } for the hotel's entrance (curbZ: the front edge of the base). */
+  constructor(parent, { stopX, groundY, z, fromX, animate, door, people = 6 }) {
     this.bus = makeBus()
     this.bus.position.set(animate ? fromX : stopX, groundY, z)
     parent.add(this.bus)
+    this.entrance = new Entrance(parent, { x: door.x, z: door.z, y: door.floorY })
     this.from = fromX
     this.stopX = stopX
     this.animate = animate
     this.walkers = []
+    this.lastT = 0
+    this.busDoor = 0
+    this.hotelDoor = 0
     if (!animate) return
+
     const colors = [0xb0533f, 0x4f7fa8, 0xc08a3e, 0x3f7d5c, 0x8a4f7d, 0x5c8f8f]
-    const geometry = new THREE.CapsuleGeometry(0.13, 0.32, 4, 8)
+    const doorLocal = this.bus.userData.door
+    const busFront = stopX + this.bus.userData.length / 2
     for (let i = 0; i < people; i++) {
-      const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.6, transparent: true }))
-      m.visible = false
-      m.castShadow = true
-      parent.add(m)
-      this.walkers.push(m)
+      const figure = traveller(colors[i % colors.length])
+      figure.scale.setScalar(1.45)
+      parent.add(figure)
+      const lane = ((i % 3) - 1) * 0.22                     // they do not walk inside each other
+      const out = new THREE.Vector3(stopX + doorLocal.x, groundY + 0.26, z + doorLocal.z)
+      const path = [
+        out,
+        new THREE.Vector3(out.x, groundY, out.z + 0.55),
+        new THREE.Vector3(busFront + 0.7 + lane, groundY, out.z + 0.55 + lane),
+        new THREE.Vector3(door.x + lane, groundY, door.curbZ + 0.4),
+        new THREE.Vector3(door.x + lane * 0.6, door.floorY, door.curbZ - 0.05),
+        new THREE.Vector3(door.x + lane * 0.4, door.floorY, door.z + 0.15),
+        new THREE.Vector3(door.x + lane * 0.4, door.floorY, door.z - 1.1),
+      ]
+      const lengths = path.slice(1).map((p, k) => p.distanceTo(path[k]))
+      const total = lengths.reduce((a, b) => a + b, 0)
+      const atDoor = lengths.slice(0, 5).reduce((a, b) => a + b, 0)
+      this.walkers.push({ figure, path, lengths, total, atDoor, start: 3.4 + i * 0.6 })
     }
-    this.lobby = new THREE.Vector3(lobbyX, groundY, z - 2.6)
+    this.end = this.walkers.at(-1).start + this.walkers.at(-1).total / WALK_SPEED + 1.2
   }
 
-  /* t: seconds since the build began. Returns true while still moving. */
+  setBusDoor(k) {
+    this.busDoor = k
+    for (const { mesh, closed, side } of this.bus.userData.doorLeaves) {
+      mesh.position.set(closed.x + side * 0.24 * k, closed.y, closed.z + 0.07 * Math.min(1, k * 3))
+    }
+  }
+
+  /* t: seconds since the build began. Returns true while anything moves. */
   update(t) {
     if (!this.animate) return false
+    const dt = Math.min(0.1, Math.max(0, t - this.lastT))
+    this.lastT = t
     const drive = clamp01((t - 0.2) / 2.6)
     const x = THREE.MathUtils.lerp(this.from, this.stopX, easeOut(drive))
     const moved = x - this.bus.position.x
     this.bus.position.x = x
     for (const w of this.bus.userData.wheels) w.rotation.z -= moved / (0.29 * 1.3)
-    const door = this.bus.position.clone().add(this.bus.userData.door)
-    let moving = drive < 1
-    this.walkers.forEach((m, i) => {
-      const u = (t - 3.0 - i * 0.45) / 1.6
-      m.visible = u > 0 && u < 1
-      if (!m.visible) return
-      moving = true
-      m.position.lerpVectors(door, this.lobby, u)
-      m.position.y = this.bus.position.y + 0.3 + Math.abs(Math.sin(u * Math.PI * 5)) * 0.06
-      m.material.opacity = u < 0.8 ? 1 : (1 - u) / 0.2
-    })
-    return moving || t < 3.0 + this.walkers.length * 0.45 + 1.6
+
+    let hotelOpen = false
+    for (const w of this.walkers) {
+      const s = (t - w.start) * WALK_SPEED
+      const { figure } = w
+      figure.visible = s > 0 && s < w.total
+      if (Math.abs(s - w.atDoor) < 1.1) hotelOpen = true
+      if (!figure.visible) continue
+      let k = 0
+      let left = s
+      while (k < w.lengths.length - 1 && left > w.lengths[k]) left -= w.lengths[k++]
+      const a = w.path[k]
+      const b = w.path[k + 1]
+      figure.position.lerpVectors(a, b, clamp01(left / w.lengths[k]))
+      figure.position.y += Math.abs(Math.sin(s * 5.5)) * 0.05     // a light step
+      figure.rotation.y = Math.atan2(b.x - a.x, b.z - a.z)
+      const fade = clamp01((w.total - s) / 0.7)                   // inside, they fade into the lobby
+      for (const m of figure.userData.materials) m.opacity = fade
+    }
+
+    const lastOut = (this.walkers.at(-1)?.start ?? 0) + 0.8
+    const busTarget = t > 2.9 && t < lastOut ? 1 : 0
+    this.setBusDoor(this.busDoor + (busTarget - this.busDoor) * Math.min(1, dt * 5))
+    this.entrance.set(this.entrance.k + ((hotelOpen ? 1 : 0) - this.entrance.k) * Math.min(1, dt * 5))
+    return t < this.end
   }
 
   dispose() {
-    this.bus.traverse((o) => {
-      if (!o.isMesh) return
-      o.geometry.dispose()
-      for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose() }
-    })
-    this.bus.removeFromParent()
-    for (const m of this.walkers) { m.material.dispose(); m.removeFromParent() }
-    this.walkers[0]?.geometry.dispose()
+    for (const root of [this.bus, this.entrance.group, ...this.walkers.map((w) => w.figure)]) {
+      root.traverse((o) => {
+        if (!o.isMesh) return
+        o.geometry.dispose()
+        for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose() }
+      })
+      root.removeFromParent()
+    }
   }
 }
 

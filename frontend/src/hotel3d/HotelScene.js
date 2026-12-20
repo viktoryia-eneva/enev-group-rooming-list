@@ -386,7 +386,7 @@ export class HotelScene {
         element.className = 'plate'
         const label = new CSS2DObject(element)
         // low in the room's opening, clearly inside it (the lobby's a bit higher, over the bus)
-        label.position.set(0, room.isLobby ? 1.5 : 0.5, 2.0)
+        label.position.set(0, room.isLobby ? 2.05 : 0.5, 2.0)
         room.group.add(label)
         room.label = label
         if (room.isLobby) this.lobbyLabel = label
@@ -409,8 +409,13 @@ export class HotelScene {
 
     // The Enev bus parks in front of the lobby (it drives in during the show)
     const lobbyX = colX(Math.max(0, GROUND[cols].indexOf('LOBBY')))
+    // ...and the group walks from it through the hotel's front door
+    const lobbyBox = new THREE.Box3().setFromObject(this.templates.LOBBY)
+    base.updateMatrixWorld(true)
+    const baseBox = new THREE.Box3().setFromObject(base)
     this.bus = new BusArrival(this.hotel, {
-      stopX: lobbyX - 2.9, lobbyX, groundY: -0.27, z: 4.1, fromX: -(cols * ROOM_W) / 2 - 18, animate,
+      stopX: lobbyX - 4.9, groundY: -0.27, z: Math.max(4.1, baseBox.max.z + 1.9), fromX: -(cols * ROOM_W) / 2 - 18, animate,
+      door: { x: lobbyX, z: lobbyBox.max.z + 0.02, floorY: Math.max(lobbyBox.min.y, baseBox.max.y), curbZ: baseBox.max.z },
     })
     this.top = top
     this.cols = cols
