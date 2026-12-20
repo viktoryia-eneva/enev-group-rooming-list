@@ -276,6 +276,13 @@ def test_the_same_person_is_not_added_to_the_staff_twice(client, auth):
     assert "already in the staff" in again.json()["detail"]
 
 
+def test_an_organizer_can_join_the_staff(client, auth):
+    response = client.post(f"/trips/{TRIP_ID}/staff", headers=auth, json={"role": "organizer", "name": "Мария Петрова"})
+    assert response.status_code == 201
+    wrong = client.post(f"/trips/{TRIP_ID}/staff", headers=auth, json={"role": "cook", "name": "Иван Иванов"})
+    assert wrong.status_code == 422
+
+
 def test_rooms_can_follow_the_quota(client, auth):
     stay = new_stay(client, auth)
     url = f"/stays/{stay['id']}/quota?rooms=follow"

@@ -173,7 +173,7 @@ function Staff({ trip, t, run }) {
         <label>
           <span>{t.role}</span>
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            {['guide', 'escort', 'driver'].map((role) => <option key={role} value={role}>{t[`role_${role}`]}</option>)}
+            {['guide', 'escort', 'organizer', 'driver'].map((role) => <option key={role} value={role}>{t[`role_${role}`]}</option>)}
           </select>
         </label>
         <label>

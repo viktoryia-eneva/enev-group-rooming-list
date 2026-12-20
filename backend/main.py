@@ -174,7 +174,7 @@ class RoomData(BaseModel):
 
 
 class StaffData(BaseModel):
-    role: str = Field(pattern=r"^(guide|escort|driver)$")
+    role: str = Field(pattern=r"^(guide|escort|organizer|driver)$")
     name: str = Field(min_length=1, max_length=200)
     phone: str | None = Field(default=None, max_length=50)
 

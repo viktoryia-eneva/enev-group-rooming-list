@@ -18,8 +18,8 @@ from database import ROOM_TYPES
 from transliterate import to_latin
 
 KINDS = ("hotel", "checkin", "guide")
-ROLE_EN = {"guide": "Tour guide", "escort": "Tour escort", "driver": "Driver"}
-ROLE_BG = {"guide": "Екскурзовод", "escort": "Придружител", "driver": "Шофьор"}
+ROLE_EN = {"guide": "Tour guide", "escort": "Tour escort", "organizer": "Organizer", "driver": "Driver"}
+ROLE_BG = {"guide": "Екскурзовод", "escort": "Придружител", "organizer": "Организатор", "driver": "Шофьор"}
 
 
 def latin(person: dict) -> str:
