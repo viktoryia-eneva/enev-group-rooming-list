@@ -24,7 +24,7 @@ Look agreed (`design/hotel-3d.html`), Management's read-only door built (branch 
 | `frontend/` | React 19 + Vite: login, trip picker, staff, hotels, quota, list view with warnings (`src/pages/`); `src/api.js` is the only place that calls the API; words in `src/translations.js` (bg + en) |
 | `frontend/src/rooming.js` | Moving people (list and 3D hotel use the same code) |
 | `frontend/src/pages/Guide.jsx`, `GuideLink.jsx` | The guide's phone screen (`/g#token`, no password, check-in ticks) and the office's card that makes or stops the link |
-| `frontend/src/hotel3d/` | The 3D hotel: `HotelScene.js` (plain three.js, built from the rooms) and `HotelView.jsx` (lobby, drag and drop, same API as the list); models in `frontend/public/models/` |
+| `frontend/src/hotel3d/` | The 3D hotel: `HotelScene.js` (plain three.js, built from the rooms), `extras.js` (the Enev bus, fireworks, the season's weather) and `HotelView.jsx` (lobby, drag and drop, same API as the list); models in `frontend/public/models/` |
 | `render.yaml` | Render Blueprint: `enev-rooming-api` + the static app `enev-rooming`; secrets are entered in the dashboard, never here |
 | `design/` | The agreed look: 3D hotel sketch, Blender source and export script |
 

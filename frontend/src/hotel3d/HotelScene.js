@@ -2,7 +2,9 @@
    It is built from the stay's rooms, never from a real hotel's layout:
    a gold-lit base, a ground floor (reception, bar, lounge), 1-5 rooms per
    floor, a roof terrace on every column and the hotel's name above.
-   Occupied rooms are lit, empty rooms stay dark. The room modules come from
+   Occupied rooms are lit, empty rooms stay dark. Around it (extras.js): the
+   Enev bus brings the group, fireworks when everyone has a bed, and the
+   weather of the stay's season. The room modules come from
    the owner's Blender file (design/blender → public/models/*.glb).
 
    Plain three.js, no React: HotelView.jsx owns one HotelScene and hands it
@@ -17,6 +19,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
+import { BusArrival, Fireworks, Weather, seasonBackground, seasonOf } from './extras.js'
 
 const ROOM_W = 5.42
 const ROOM_H = 2.34
@@ -95,6 +98,8 @@ export class HotelScene {
     this.frameBox = new THREE.Box3()
     this.finalView = { target: new THREE.Vector3(), h: 1 }
     this.disposed = false
+    this.motion = true                                     // the office can stop the weather and the turning
+    this.season = null
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     // Phones: fewer pixels and smaller shadows, so the hotel stays smooth and cool
@@ -167,6 +172,7 @@ export class HotelScene {
 
     this.hotel = new THREE.Group()
     scene.add(this.hotel)
+    this.fireworks = new Fireworks(scene)
     this.ringGeometry = new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2)
     this.ray = new THREE.Raycaster()
 
@@ -198,12 +204,14 @@ export class HotelScene {
   /* rooms: [{ id, room_type, ...anything the plates need }], in the order to build.
      The hotel is rebuilt when the set of rooms changes; otherwise only the
      plates and lights change. hotelName: the glowing sign. */
-  show(rooms, { hotelName, subtitle, animate, allHome = false }) {
+  show(rooms, { hotelName, subtitle, animate, allHome = false, checkIn = null }) {
     if (!this.templates || this.disposed) return
-    this.last = { rooms, hotelName, subtitle, allHome }
-    // Everyone has a bed: the whole hotel glows a little warmer
+    this.last = { rooms, hotelName, subtitle, allHome, checkIn }
+    // Everyone has a bed: the whole hotel glows a little warmer (and fireworks)
     this.allHome = allHome && rooms.length > 0
-    const key = rooms.map((r) => `${r.id}:${r.room_type}`).join(',') + `|${colsFor(rooms.length)}`
+    if (!this.allHome) this.celebrated = false
+    this.season = seasonOf(checkIn)
+    const key = rooms.map((r) => `${r.id}:${r.room_type}`).join(',') + `|${colsFor(rooms.length)}|${this.season}`
     if (key !== this.layoutKey) {
       this.layoutKey = key
       this.build(rooms, animate && !this.reduceMotion)
@@ -223,6 +231,12 @@ export class HotelScene {
       this.lobbyLabel.element.className = plate.className + ' show'
     }
     this.setSign(hotelName, subtitle)
+  }
+
+  /* The office can stop what moves by itself (weather, turning, fireworks). */
+  setMotion(on) {
+    this.motion = on
+    if (!on) this.fireworks.dispose()
   }
 
   /* Build the hotel again from the ground, with the whole show. */
@@ -298,6 +312,11 @@ export class HotelScene {
     })
     this.hotel.clear()
     this.labels.domElement.replaceChildren()
+    this.bus?.dispose()
+    this.bus = null
+    this.weather?.dispose()
+    this.weather = null
+    this.fireworks.dispose()
     this.built = []
     this.byId = new Map()
     this.lobbyLabel = null
@@ -366,7 +385,8 @@ export class HotelScene {
         const element = document.createElement('div')
         element.className = 'plate'
         const label = new CSS2DObject(element)
-        label.position.set(0, 0.5, 2.0)                    // low in the room's opening, clearly inside it
+        // low in the room's opening, clearly inside it (the lobby's a bit higher, over the bus)
+        label.position.set(0, room.isLobby ? 1.5 : 0.5, 2.0)
         room.group.add(label)
         room.label = label
         if (room.isLobby) this.lobbyLabel = label
@@ -387,7 +407,24 @@ export class HotelScene {
     sign.position.set(0, top + 3.3, 0)
     this.hotel.add(sign)
 
-    this.frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2, -0.3, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 3.8, 2))
+    // The Enev bus parks in front of the lobby (it drives in during the show)
+    const lobbyX = colX(Math.max(0, GROUND[cols].indexOf('LOBBY')))
+    this.bus = new BusArrival(this.hotel, {
+      stopX: lobbyX - 2.9, lobbyX, groundY: -0.27, z: 4.1, fromX: -(cols * ROOM_W) / 2 - 18, animate,
+    })
+    this.top = top
+    this.cols = cols
+
+    this.frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2 - 0.6, -1.9, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 5.2, 4.8))
+
+    // The season of the stay: its sky colour and what falls from it
+    this.scene.background.set(seasonBackground(this.season) ?? STUDIO)
+    if (this.season) {
+      const half = (cols * ROOM_W) / 2 + 6
+      this.weather = new Weather(this.scene, this.season,
+        new THREE.Box3(new THREE.Vector3(-half, -0.3, -3), new THREE.Vector3(half, top + 6, 6)), { light: isPhone() })
+    }
+    this.celebrated = false
     this.fitCamera()
     this.animated = animate
     this.intro = animate
@@ -518,8 +555,18 @@ export class HotelScene {
       }
     }
     if (allLanded && allLit) this.signEl?.classList.add('show')
+    if (this.bus?.update(t)) this.shadowDirty = true
+    const lively = this.motion && !this.reduceMotion
+    if (lively) this.weather?.update(dt, now)
+    // Everyone has a bed and the hotel stands: fireworks over the roof, once
+    if (this.allHome && allLanded && allLit && !this.celebrated && this.onScreen) {
+      this.celebrated = true
+      const half = (this.cols * ROOM_W) / 2
+      if (lively) this.fireworks.celebrate({ minX: -half, maxX: half, minY: this.top + 2.6, maxY: this.top + 4.4, z: -1.5 })
+    }
+    if (this.fireworks.busy) this.fireworks.update(dt)
     if (this.intro) this.flyCamera(t, dt, allLanded)
-    this.controls.autoRotate = !this.intro && allLanded && !this.reduceMotion && now - this.lastTouch > 4000 && !this.dragging
+    this.controls.autoRotate = !this.intro && allLanded && lively && now - this.lastTouch > 4000 && !this.dragging
     this.controls.autoRotateSpeed = 0.5 * Math.sin(now / 6000)
     this.controls.update()
     if (!allLanded || this.shadowDirty) {

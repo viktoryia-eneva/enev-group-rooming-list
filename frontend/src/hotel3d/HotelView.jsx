@@ -17,6 +17,7 @@ export default function HotelView({ data, names, t, run, active = true }) {
   const [picked, setPicked] = useState(null)              // a group tapped, waiting for a room
   const [drag, setDrag] = useState(null)                  // { group, x, y, over }
   const shownOnce = useRef(false)
+  const [motion, setMotion] = useState(true)              // weather, turning and fireworks
 
   const { rooms, unassigned } = data
   const justDragged = useRef(false)
@@ -72,9 +73,12 @@ export default function HotelView({ data, names, t, run, active = true }) {
       subtitle: formatRange(data.stay.check_in, data.stay.check_out),
       animate: !shownOnce.current,
       allHome: data.unassigned.length === 0,
+      checkIn: data.stay.check_in,
     })
     shownOnce.current = true
   }, [status, data, t])
+
+  useEffect(() => { sceneRef.current?.setMotion(motion) }, [motion, status])
 
   // Every time the 3D view is opened again, the hotel is built again before your eyes
   const wasActive = useRef(active)
@@ -132,6 +136,11 @@ export default function HotelView({ data, names, t, run, active = true }) {
       <div className="hotel-stage" ref={stageRef}>
         {status === 'loading' && <p className="hotel-loading">{t.hotelBuilding}</p>}
         {status === 'failed' && <p className="notice error hotel-loading">{t.hotelFailed}</p>}
+        {status === 'ready' && (
+          <button type="button" className="hotel-motion" onClick={() => setMotion((m) => !m)}>
+            {motion ? t.motionPause : t.motionPlay}
+          </button>
+        )}
         {picked && <p className="hotel-hint">{t.hotelPickRoom.replace('{name}', picked.people.map((p) => p.name).join(', '))}</p>}
       </div>
 
@@ -219,6 +228,7 @@ class HotelSceneLoader {
 
   show(...args) { this.scene?.show(...args) }
   replay() { this.scene?.replay() }
+  setMotion(on) { this.scene?.setMotion(on) }
   dragOver(x, y) { return this.scene?.dragOver(x, y) ?? null }
   dragEnd() { this.scene?.dragEnd() }
   roomAt(x, y) { return this.scene?.roomAt(x, y) ?? null }
