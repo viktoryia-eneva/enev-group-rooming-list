@@ -10,6 +10,15 @@ import { ListsCard } from './Lists'
 
 const HotelView = lazy(() => import('../hotel3d/HotelView'))
 
+/* Fetch three.js and the models before the 3D view is opened, so it opens at once */
+let preloaded = false
+function preloadHotel() {
+  if (preloaded) return
+  preloaded = true
+  import('../hotel3d/HotelView')
+  import('../hotel3d/HotelScene.js').then((m) => m.preloadModels()).catch(() => { preloaded = false })
+}
+
 /* The rooming of one hotel stay, kept as simple as it can be:
    1. how many rooms the hotel gave (the rooms follow it by themselves),
    2. one button that places everyone it can,
@@ -23,10 +32,23 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
   const [noteFor, setNoteFor] = useState(null)
   const [roomFor, setRoomFor] = useState(null)
   const [view, setView] = useState(() => localStorage.getItem('rooming-view') ?? 'list')
-  const chooseView = (next) => { setView(next); localStorage.setItem('rooming-view', next) }
+  // Once opened, the 3D hotel stays alive (hidden, drawing nothing) so switching back is instant
+  const [hotelOpened, setHotelOpened] = useState(view === 'hotel')
+  const chooseView = (next) => {
+    setView(next)
+    if (next === 'hotel') setHotelOpened(true)
+    localStorage.setItem('rooming-view', next)
+  }
 
   const [tick, setTick] = useState(0)
   const reload = () => setTick((n) => n + 1)
+
+  // On a computer, fetch the 3D hotel quietly a little after the page opens
+  useEffect(() => {
+    if (innerWidth < 760) return undefined
+    const timer = setTimeout(preloadHotel, 3000)
+    return () => clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -105,7 +127,9 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
           <h2 id="step3"><span className="step-no">3</span>{t.step3}</h2>
           <div className="view-switch" role="group" aria-label={t.view}>
             {['list', 'hotel'].map((v) => (
-              <button key={v} type="button" className="btn" aria-pressed={view === v} onClick={() => chooseView(v)}>
+              <button key={v} type="button" className="btn" aria-pressed={view === v} onClick={() => chooseView(v)}
+                onPointerEnter={v === 'hotel' ? preloadHotel : undefined} onFocus={v === 'hotel' ? preloadHotel : undefined}
+                onTouchStart={v === 'hotel' ? preloadHotel : undefined}>
                 {v === 'list' ? t.viewList : t.viewHotel}
               </button>
             ))}
@@ -117,10 +141,12 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
         )}
       </section>
 
-      {view === 'hotel' && (
-        <Suspense fallback={<p className="muted">{t.hotelBuilding}</p>}>
-          <HotelView data={data} names={names} t={t} run={run} />
-        </Suspense>
+      {hotelOpened && (
+        <div hidden={view !== 'hotel'}>
+          <Suspense fallback={<p className="muted">{t.hotelBuilding}</p>}>
+            <HotelView data={data} names={names} t={t} run={run} />
+          </Suspense>
+        </div>
       )}
 
       <ListsCard stayId={stayId} t={t} waiting={data.unassigned.length} />

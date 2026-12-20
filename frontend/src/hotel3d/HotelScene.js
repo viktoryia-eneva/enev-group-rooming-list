@@ -13,7 +13,6 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
@@ -33,6 +32,7 @@ const DROP = 0.7
 const SETTLE = 0.45
 const LIGHTS = 0.7
 const FLICKER = [0.7, 0.05, 0.9, 0.15, 0.55, 1]
+const LAMP = new THREE.Color(0xffa860)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 
 /* The models are big: load them once for the whole app. */
@@ -58,6 +58,9 @@ function loadTemplates() {
   }
   return templatesPromise
 }
+
+/* Start fetching the models early (e.g. before the 3D view is opened). */
+export const preloadModels = () => loadTemplates().catch(() => {})
 
 export const isPhone = () => innerWidth < 760
 
@@ -92,7 +95,9 @@ export class HotelScene {
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.NeutralToneMapping
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    // Shadows are redrawn only while something moves (see animate), not every frame
+    renderer.shadowMap.autoUpdate = false
     stage.append(renderer.domElement)
     this.renderer = renderer
 
@@ -146,13 +151,8 @@ export class HotelScene {
     scene.add(ground)
 
     const composer = new EffectComposer(renderer)
+    // No ambient occlusion: it drew the whole hotel a second time every frame
     composer.addPass(new RenderPass(scene, this.camera))
-    if (!isPhone()) {                                       // ambient occlusion is heavy for phones
-      const ao = new GTAOPass(scene, this.camera, stage.clientWidth || 1, stage.clientHeight || 1)
-      ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.5, scale: 1.1 })
-      ao.blendIntensity = 0.9
-      composer.addPass(ao)
-    }
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(stage.clientWidth || 1, stage.clientHeight || 1), 0.18, 0.45, 0.97))
     composer.addPass(new OutputPass())
     this.composer = composer
@@ -233,34 +233,43 @@ export class HotelScene {
     this.signEl.replaceChildren(h, p)
   }
 
+  /* One copy of each material per room (so its light can change alone),
+     shared by all the room's meshes. No lamp of its own: a light per room
+     made every frame and every shader slow; a warm glow stands in for it. */
   makeRoom(type, wall = null) {
     const group = this.templates[type].clone(true)
+    const copies = new Map()
     const glow = []
     const inside = []
     group.traverse((o) => {
       if (!o.isMesh) return
       o.castShadow = true
       if (SHELL.test(o.material.name)) return
-      o.material = o.material.clone()
-      if (GLOW.test(o.material.name)) {
-        o.userData.emissive = o.material.emissive.clone()
-        glow.push(o)
-      } else {
-        if (wall && o.material.name.startsWith('Warm plaster')) o.material.color.set(wall)
-        o.userData.color = o.material.color.clone()
-        inside.push(o)
+      let copy = copies.get(o.material)
+      if (!copy) {
+        copy = o.material.clone()
+        copies.set(o.material, copy)
+        if (GLOW.test(copy.name)) {
+          copy.userData.emissive = copy.emissive.clone()
+          glow.push(copy)
+        } else {
+          if (wall && copy.name.startsWith('Warm plaster')) copy.color.set(wall)
+          copy.userData.color = copy.color.clone()
+          inside.push(copy)
+        }
       }
+      o.material = copy
     })
-    const lamp = new THREE.PointLight(0xffa860, 0, 7, 2)
-    lamp.position.set(0, 1.85, 0.3)
-    group.add(lamp)
-    return { group, glow, inside, lamp }
+    return { group, glow, inside }
   }
 
   setLight(room, f) {
-    room.lamp.intensity = 5 * f * (room.lampScale ?? 1)
-    for (const m of room.glow) m.material.emissive.copy(m.userData.emissive).multiplyScalar(0.04 + 0.96 * f)
-    for (const m of room.inside) m.material.color.copy(m.userData.color).multiplyScalar(0.22 + 0.78 * f)
+    const warm = 0.14 * f * (room.lampScale ?? 1)
+    for (const m of room.glow) m.emissive.copy(m.userData.emissive).multiplyScalar(0.04 + 0.96 * f)
+    for (const m of room.inside) {
+      m.color.copy(m.userData.color).multiplyScalar(0.22 + 0.78 * f)
+      m.emissive?.copy(LAMP).multiplyScalar(warm)
+    }
   }
 
   clear() {
@@ -326,7 +335,7 @@ export class HotelScene {
       const group = this.templates.ROOF.clone(true)
       group.traverse((o) => { if (o.isMesh) o.castShadow = true })
       return {
-        group, glow: [], inside: [], lamp: { intensity: 0 }, lit: false, isRoof: true,
+        group, glow: [], inside: [], lit: false, isRoof: true,
         to: top.to.clone(), from: top.to.clone().add(new THREE.Vector3(0, 5, 0)),
         start: roomStart + rooms.length * 0.28 + 0.4 + c * 0.22,
       }
@@ -365,6 +374,15 @@ export class HotelScene {
     this.intro = animate
     this.introK = 0
     this.buildStart = performance.now() / 1000 - (animate ? 0 : 100)
+    this.shadowDirty = true
+    // Prepare the shaders without freezing the page, then start the show
+    this.compiled = false
+    const started = performance.now()
+    this.renderer.compileAsync(this.scene, this.camera).catch(() => {}).then(() => {
+      if (this.disposed) return
+      this.buildStart += (performance.now() - started) / 1000
+      this.compiled = true
+    })
   }
 
   addRipple(room) {
@@ -459,7 +477,7 @@ export class HotelScene {
   }
 
   animate(now) {
-    if (this.disposed) return
+    if (this.disposed || !this.compiled) return
     const t = now / 1000 - this.buildStart
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000)
     this.lastFrame = now
@@ -482,6 +500,10 @@ export class HotelScene {
     this.controls.autoRotate = !this.intro && allLanded && !this.reduceMotion && now - this.lastTouch > 4000 && !this.dragging
     this.controls.autoRotateSpeed = 0.5 * Math.sin(now / 6000)
     this.controls.update()
+    if (!allLanded || this.shadowDirty) {
+      this.renderer.shadowMap.needsUpdate = true
+      this.shadowDirty = false
+    }
     this.composer.render()
     this.labels.render(this.scene, this.camera)
   }
@@ -499,6 +521,8 @@ export class HotelScene {
 
   hoverAt(clientX, clientY) {
     const target = this.roomAt(clientX, clientY)
+    if (target !== this.hovered) this.shadowDirty = true
+    this.hovered = target
     for (const r of this.built) {
       r.hover = r === target
       r.label?.element.classList.toggle('hover', r.hover)
@@ -510,6 +534,8 @@ export class HotelScene {
   dragOver(clientX, clientY) {
     this.dragging = true
     const target = this.roomAt(clientX, clientY)
+    if (target !== this.dropTarget) this.shadowDirty = true
+    this.dropTarget = target
     for (const r of this.built) {
       r.target = r === target
       r.label?.element.classList.toggle('drop-target', r.target)
@@ -519,6 +545,8 @@ export class HotelScene {
 
   dragEnd() {
     this.dragging = false
+    this.dropTarget = null
+    this.shadowDirty = true
     for (const r of this.built) {
       r.target = false
       r.label?.element.classList.remove('drop-target')
