@@ -590,18 +590,11 @@ export class Fireworks {
 
 /* ---- The season of the stay ---- */
 
-export function seasonOf(isoDate) {
-  const month = Number(String(isoDate || '').slice(5, 7))
-  if (!month) return null
-  if (month === 12 || month <= 2) return 'winter'
-  if (month <= 5) return 'spring'
-  if (month <= 8) return 'summer'
-  return 'autumn'
-}
+export { seasonOf } from './season.js'
 
 const SEASONS = {
   winter: { background: 0xd5dde7, colors: [0xffffff, 0xf4f8ff], count: 420, size: 6, fall: 0.9, sway: 0.35 },
-  spring: { background: 0xeef0e6, colors: [], count: 0 },
+  spring: { background: 0xeef0e6, colors: [0xfffdf4, 0xf3eed8], count: 70, size: 5, fall: -0.07, sway: 1.5 },
   summer: { background: 0xf3e6cf, colors: [0xfff3c4], count: 40, size: 3, fall: -0.12, sway: 0.3 },
   autumn: { background: 0xeee2d2, colors: [0xc8642e, 0xd99a3a, 0xa8432c, 0xe0b04a], count: 140, size: 8, fall: 0.6, sway: 1.1 },
 }

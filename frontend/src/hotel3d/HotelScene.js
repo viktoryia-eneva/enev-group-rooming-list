@@ -173,7 +173,7 @@ export class HotelScene {
     controls.maxAzimuthAngle = 0.95
     controls.minPolarAngle = 0.85
     controls.maxPolarAngle = 1.5
-    controls.addEventListener('start', () => { this.lastTouch = Infinity; this.intro = false })
+    controls.addEventListener('start', () => { this.lastTouch = Infinity; this.intro = false; this.flight = null })
     controls.addEventListener('end', () => { this.lastTouch = performance.now() })
     this.controls = controls
 
@@ -272,6 +272,38 @@ export class HotelScene {
   }
 
   /* The office can stop what moves by itself (weather, turning, fireworks). */
+  /* Fly the camera to a room the office tapped (to see who is in it), or
+     back to the whole hotel with null. */
+  focusRoom(id) {
+    const room = id === null ? null : this.byId.get(id)
+    if ((room ?? null) === (this.focused ?? null)) return
+    this.focused = room ?? null
+    this.intro = false
+    const box = room ? new THREE.Box3().setFromObject(room.group) : null
+    const aspect = (this.stage.clientWidth || 1) / (this.stage.clientHeight || 1)
+    const size = box?.getSize(new THREE.Vector3())
+    this.flight = {
+      start: performance.now(),
+      fromTarget: this.controls.target.clone(),
+      fromZoom: this.camera.zoom,
+      toTarget: room ? box.getCenter(new THREE.Vector3()) : this.finalView.target.clone(),
+      toZoom: room ? this.finalView.h / (Math.max(size.y * 1.9, (size.x * 1.7) / aspect) / 2) : 1,
+    }
+    this.lastTouch = room ? Infinity : performance.now()   // no turning while a room is shown
+  }
+
+  flyToRoom(now) {
+    const f = this.flight
+    const k = this.reduceMotion ? 1 : clamp01((now - f.start) / 900)
+    const e = k * k * (3 - 2 * k)
+    const offset = this.camera.position.clone().sub(this.controls.target)
+    this.controls.target.lerpVectors(f.fromTarget, f.toTarget, e)
+    this.camera.position.copy(this.controls.target).add(offset)
+    this.camera.zoom = THREE.MathUtils.lerp(f.fromZoom, f.toZoom, e)
+    this.camera.updateProjectionMatrix()
+    if (k >= 1) this.flight = null
+  }
+
   setMotion(on) {
     this.motion = on
     if (!on) this.fireworks.dispose()
@@ -358,6 +390,8 @@ export class HotelScene {
     this.built = []
     this.byId = new Map()
     this.lobbyLabel = null
+    this.focused = null
+    this.flight = null
   }
 
   build(rooms, animate) {
@@ -625,6 +659,7 @@ export class HotelScene {
     }
     if (this.fireworks.busy) this.fireworks.update(dt)
     if (this.intro) this.flyCamera(t, dt, allLanded)
+    else if (this.flight) this.flyToRoom(now)
     this.controls.autoRotate = !this.intro && allLanded && lively && now - this.lastTouch > 4000 && !this.dragging
     this.controls.autoRotateSpeed = 0.5 * Math.sin(now / 6000)
     this.controls.update()

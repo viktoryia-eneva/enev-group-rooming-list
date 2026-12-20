@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ROOM_TYPES, formatRange, roomNames } from '../format'
 import { SleepingCat } from '../SleepingCat'
 import { colorFor, groupByBooking, moveGroup as move } from '../rooming'
+import { seasonOf } from './season.js'
 
 /* The 3D hotel of one stay: the same rooming as the list, shown as a building.
    People are moved by dragging (mouse or finger) a chip from the lobby or from
@@ -56,7 +57,10 @@ export default function HotelView({ data, names, t, run, active = true }) {
       onPick: (id) => {
         const { picked: group, moveGroup: move } = latest.current
         if (group && id !== null) move(group, id)
-        else setRoomId(id)
+        else {
+          setRoomId(id)
+          sceneRef.current?.focusRoom(id)
+        }
       },
       picked,
       moveGroup,
@@ -70,7 +74,8 @@ export default function HotelView({ data, names, t, run, active = true }) {
     const ordered = ROOM_TYPES.flatMap((type) => data.rooms.filter((r) => r.room_type === type))
     sceneRef.current.show(ordered.map((r) => ({ ...r, displayName: displayNames[r.id] })), {
       hotelName: data.stay.hotel,
-      subtitle: formatRange(data.stay.check_in, data.stay.check_out),
+      subtitle: [formatRange(data.stay.check_in, data.stay.check_out), t[`season_${seasonOf(data.stay.check_in)}`]]
+        .filter(Boolean).join(' · '),
       animate: !shownOnce.current,
       allHome: data.unassigned.length === 0,
       checkIn: data.stay.check_in,
@@ -157,7 +162,7 @@ export default function HotelView({ data, names, t, run, active = true }) {
           <section className="hotel-room" aria-labelledby="room-title">
             <div className="card-head">
               <h3 id="room-title">{names[selected.id]}</h3>
-              <button type="button" className="icon-btn" aria-label={t.close} onClick={() => setRoomId(null)}>×</button>
+              <button type="button" className="icon-btn" aria-label={t.close} onClick={() => { setRoomId(null); sceneRef.current?.focusRoom(null) }}>×</button>
             </div>
             {selected.guests.length === 0
               ? <p className="muted small">{t.emptyRoom}</p>
@@ -229,6 +234,7 @@ class HotelSceneLoader {
   show(...args) { this.scene?.show(...args) }
   replay() { this.scene?.replay() }
   setMotion(on) { this.scene?.setMotion(on) }
+  focusRoom(id) { this.scene?.focusRoom(id) }
   dragOver(x, y) { return this.scene?.dragOver(x, y) ?? null }
   dragEnd() { this.scene?.dragEnd() }
   roomAt(x, y) { return this.scene?.roomAt(x, y) ?? null }
