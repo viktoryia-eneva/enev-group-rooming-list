@@ -504,13 +504,15 @@ class AutoAssignData(BaseModel):
 def plan_rooming(connection, stay: dict, trip: dict) -> dict:
     """Suggest rooms for everyone still without one. Uses empty rooms first,
     then new rooms within the quota; never touches people already placed.
-      staff                      -> SGL (else TWIN, DBL)
+      staff                      -> SGL (else TWIN, DBL, TPL)
       paid single supplement     -> SGL
-      booking of 3               -> TPL (else a pair + one alone)
-      booking of 2               -> DBL (else TWIN)
+      booking of 3               -> TPL (else a pair, and the third waits:
+                                    never with a stranger)
+      booking of 2               -> DBL (else TWIN, TPL)
       booking of 4+              -> a TPL if the number is odd, the rest in pairs
-      people travelling alone    -> two of the same gender share a TWIN;
-                                    otherwise they wait for the office to decide
+      people travelling alone    -> two of the same gender share a TWIN; then
+                                    a free SGL; then three (or two) of the
+                                    same gender share a TPL; the rest wait
     """
     stay_id = stay["id"]
     quota = quota_of(connection, stay_id)
@@ -552,7 +554,7 @@ def plan_rooming(connection, stay: dict, trip: dict) -> dict:
         return True
 
     for s in staff:
-        if s["id"] not in placed_staff and not put([{"staff_id": s["id"], "name": s["name"], "role": s["role"]}], "SGL", "TWIN", "DBL"):
+        if s["id"] not in placed_staff and not put([{"staff_id": s["id"], "name": s["name"], "role": s["role"]}], "SGL", "TWIN", "DBL", "TPL"):
             waiting.append({"staff_id": s["id"], "name": s["name"], "reason": "no_room"})
 
     alone = []
@@ -580,22 +582,29 @@ def plan_rooming(connection, stay: dict, trip: dict) -> dict:
                 if put([person(p) for p in chunk], "TPL"):
                     continue
                 if put([person(p) for p in chunk[:2]], "DBL", "TWIN"):
-                    alone.append(chunk[2])
+                    waiting.append({**person(chunk[2]), "reason": "no_room"})
                     continue
-            elif put([person(p) for p in chunk], "DBL", "TWIN"):
+            elif put([person(p) for p in chunk], "DBL", "TWIN", "TPL"):
                 continue
             waiting.extend({**person(p), "reason": "no_room"} for p in chunk)
 
-    # People travelling alone: same gender share a TWIN, the rest wait
-    for gender in ("f", "m"):
-        same = [p for p in alone if p.get("gender") == gender]
-        while len(same) >= 2:
-            pair = [same.pop(0), same.pop(0)]
-            if not put([person(p) for p in pair], "TWIN"):
-                same[:0] = pair
-                break
-            for p in pair:
-                alone.remove(p)
+    # People travelling alone: share only with someone of the same gender
+    def share(size, room_type):
+        for gender in ("f", "m"):
+            same = [p for p in alone if p.get("gender") == gender]
+            while len(same) >= size or (size == 3 and len(same) == 2):
+                group = same[:min(size, len(same))]
+                if not put([person(p) for p in group], room_type):
+                    break
+                for p in group:
+                    same.remove(p)
+                    alone.remove(p)
+
+    share(2, "TWIN")
+    for p in list(alone):                      # a free single, if the hotel gave one
+        if put([person(p)], "SGL"):
+            alone.remove(p)
+    share(3, "TPL")
     waiting.extend({**person(p), "reason": "alone"} for p in alone)
 
     return {"rooms": plan, "waiting": waiting}

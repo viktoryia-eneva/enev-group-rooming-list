@@ -36,7 +36,7 @@ Every trip uses a different hotel, and no two hotels look alike. So the app neve
 - Trip picker with passengers grouped by booking (families and couples stay together).
 - Room types: **SGL**, **DBL** (one bed), **TWIN** (two beds), **TPL**.
 - Staff: guide, escort and driver, marked apart from the tourists. The guide comes from the trip's bus in Management.
-- Auto-assign as a starting point: a booking of 2 → DBL, of 3 → TPL, of 1 → waits for a roommate or SGL. The office then fixes the exceptions.
+- Auto-assign as a starting point: a booking of 2 → DBL, of 3 → TPL, of 1 → a TWIN with someone of the same gender, else a free SGL, else a TPL with the same gender, else waits. The office then fixes the exceptions.
 - Warnings: someone unassigned, someone in two rooms, a triple with two people, more rooms used than the quota.
 - Notes per person (lower floor, vegetarian, anniversary…), printed on the list.
 - Export: rooming list for the hotel (PDF and Excel, names in Latin as in the passport), sheet for the guide.

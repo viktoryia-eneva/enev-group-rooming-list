@@ -73,7 +73,7 @@ New `frontend/` here: React 19 + Vite, the same `api.js`, `translations.js` (bg 
 - Trip picker (upcoming trips first).
 - Stay setup: hotel name (pre-filled from Management), dates, quota.
 - Staff: the guide pre-filled from the bus; escort and driver added by hand.
-- **Auto-assign:** booking of 1 → waits, 2 → DBL, 3 → TPL, 4+ → split, staff → SGL. Shows a preview before saving.
+- **Auto-assign:** booking of 1 → same-gender TWIN, free SGL, same-gender TPL, else waits; 2 → DBL, 3 → TPL, 4+ → split, staff → SGL. Shows a preview before saving.
 - Manual fixes: move a person, swap two people, change a room's type, mark a single supplement, write a note.
 - Warnings panel: unassigned people, half-empty triples, over quota, supplement paid but not in a SGL, people who left the trip.
 

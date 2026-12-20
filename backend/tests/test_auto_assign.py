@@ -34,9 +34,9 @@ def test_families_get_their_rooms_and_staff_a_single(client, auth):
         ("SGL", (-guide["id"],)),
         ("DBL", (1, 2)),
         ("TPL", (3, 4, 5)),
+        ("SGL", (6,)),           # Борис travels alone, nobody to share with: the free single
     ])
-    # Борис travels alone and nobody else does: he waits for the office
-    assert [(w["passenger_id"], w["reason"]) for w in result["waiting"]] == [(6, "alone")]
+    assert result["waiting"] == []
 
 
 def test_a_suggestion_saves_nothing(client, auth):
@@ -67,7 +67,38 @@ def test_family_of_three_without_a_triple_is_split(client, auth):
     stay = new_stay(client, auth, {"DBL": 2})
     result = suggest(client, auth, stay)
     assert ("DBL", (3, 4)) in rooms_by_people(result)
-    assert 5 in [w["passenger_id"] for w in result["waiting"]]
+    assert (5, "no_room") in [(w["passenger_id"], w["reason"]) for w in result["waiting"]]
+
+
+def test_the_third_of_a_family_is_never_put_with_a_stranger(client, auth, management):
+    add_single(management, 103, 7, "Елена Николова", "f")
+    stay = new_stay(client, auth, {"DBL": 2, "TWIN": 1})
+    result = suggest(client, auth, stay)
+    assert all(5 not in people for _, people in rooms_by_people(result))   # Ния stays with the office
+    assert (5, "no_room") in [(w["passenger_id"], w["reason"]) for w in result["waiting"]]
+
+
+def only_people_alone(management, genders):
+    management.trip["bookings"] = []
+    for i, gender in enumerate(genders, start=20):
+        add_single(management, 300 + i, i, f"Човек {i}", gender)
+
+
+def test_people_alone_take_free_singles_when_there_is_no_twin(client, auth, management):
+    only_people_alone(management, ["f", "f", None])
+    stay = new_stay(client, auth, {"SGL": 3})
+    result = suggest(client, auth, stay)
+    assert rooms_by_people(result) == [("SGL", (20,)), ("SGL", (21,)), ("SGL", (22,))]
+    assert result["waiting"] == []
+
+
+def test_people_alone_share_a_triple_only_with_the_same_gender(client, auth, management):
+    only_people_alone(management, ["f", "f", "f", "f", "f", "m", "m", None])
+    stay = new_stay(client, auth, {"TPL": 4})
+    result = suggest(client, auth, stay)
+    assert rooms_by_people(result) == [("TPL", (20, 21, 22)), ("TPL", (23, 24)), ("TPL", (25, 26))]
+    # Nobody knows whom the last one may share with: the office decides
+    assert [(w["passenger_id"], w["reason"]) for w in result["waiting"]] == [(27, "alone")]
 
 
 def test_paid_single_supplement_gets_a_single(client, auth, management):
