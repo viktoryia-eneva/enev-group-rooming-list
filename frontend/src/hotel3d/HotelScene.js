@@ -42,20 +42,24 @@ const FLICKER = [0.7, 0.05, 0.9, 0.15, 0.55, 1]
 const LAMP = new THREE.Color(0xffa860)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 
-/* Quality steps for slower graphics cards: pixels per screen pixel, the
-   glow around lamps, and whether shadows follow things while they move.
-   The hotel measures its own speed and steps down until it is smooth; the
-   step is remembered on this computer, so the next visit starts there. */
+/* Quality steps for slower graphics cards: the glow around lamps, whether
+   shadows follow things while they move, and the extra pixels of a sharp
+   screen. Never fewer pixels than the page itself has: below that the
+   hotel looked blurred and blocky. The hotel measures its own speed and
+   steps down until it is smooth; the step is remembered on this computer,
+   so the next visit starts there. */
 const QUALITY = [
   { ratio: 2, bloom: true, movingShadows: true },
-  { ratio: 1.25, bloom: true, movingShadows: true },
-  { ratio: 1, bloom: false, movingShadows: true },
-  { ratio: 0.8, bloom: false, movingShadows: false },
+  { ratio: 1.5, bloom: false, movingShadows: true },
+  { ratio: 1.5, bloom: false, movingShadows: false },
+  { ratio: 1.25, bloom: false, movingShadows: false },
 ]
-const QUALITY_KEY = 'enev-hotel3d-quality'
+const QUALITY_KEY = 'enev-hotel3d-quality-2'           // -2: the old steps could go blurry
+const pixelRatio = (q, max) => Math.max(1, Math.min(devicePixelRatio, max, q.ratio))
 const SLOW_FRAME_MS = 26                                  // below ~38 frames a second
 function savedQuality() {
   try {
+    localStorage.removeItem('enev-hotel3d-quality')     // the old, blurry steps
     const n = Number(localStorage.getItem(QUALITY_KEY))
     return Number.isInteger(n) && n > 0 && n < QUALITY.length ? n : 0
   } catch {
@@ -131,7 +135,7 @@ export class HotelScene {
     this.maxRatio = light ? 1.5 : 2
     this.quality = savedQuality()
     this.frameTimes = []
-    renderer.setPixelRatio(Math.min(devicePixelRatio, this.maxRatio, QUALITY[this.quality].ratio))
+    renderer.setPixelRatio(pixelRatio(QUALITY[this.quality], this.maxRatio))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.NeutralToneMapping
     renderer.shadowMap.enabled = true
@@ -673,8 +677,9 @@ export class HotelScene {
     }
   }
 
-  /* Too many slow frames in a row: one quality step down. Only while the
-     page is in front (a hidden tab's frames say nothing). */
+  /* Slow for two measures in a row (not one heavy moment, such as the
+     rooms being set up): one quality step down. Only while the page is in
+     front (a hidden tab's frames say nothing). */
   watchSpeed(ms) {
     if (document.hidden || ms > 1000 || this.quality >= QUALITY.length - 1) return
     this.frameTimes.push(ms)
@@ -682,11 +687,13 @@ export class HotelScene {
     const sorted = this.frameTimes.sort((a, b) => a - b)
     const median = sorted[sorted.length >> 1]
     this.frameTimes = []
-    if (median < SLOW_FRAME_MS) return
+    this.slowMeasures = median < SLOW_FRAME_MS ? 0 : (this.slowMeasures ?? 0) + 1
+    if (this.slowMeasures < 2) return
+    this.slowMeasures = 0
     this.quality += 1
     try { localStorage.setItem(QUALITY_KEY, String(this.quality)) } catch { /* private mode */ }
     const q = QUALITY[this.quality]
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.maxRatio, q.ratio))
+    this.renderer.setPixelRatio(pixelRatio(q, this.maxRatio))
     this.bloom.enabled = q.bloom
     this.resize()
     this.shadowDirty = true
