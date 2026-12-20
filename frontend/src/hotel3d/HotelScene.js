@@ -102,7 +102,12 @@ export const isPhone = () => innerWidth < 760
    a phone held upright gets a taller, narrower one */
 const colsFor = (count) => {
   if (count <= 4) return 1
-  if (count <= 10 || isPhone()) return count > 30 && isPhone() ? 3 : 2
+  if (isPhone()) {
+    // a narrow screen: a big group still gets a squat hotel, not a thin
+    // tower seen from far away
+    return count <= 10 ? 2 : count <= 30 ? 3 : count <= 60 ? 4 : 5
+  }
+  if (count <= 10) return 2
   return count <= 24 ? 3 : count <= 48 ? 4 : 5
 }
 
@@ -560,18 +565,23 @@ export class HotelScene {
     const goal = allLanded ? 1 : (top ? landedTop / top : 1) * 0.9
     this.introK += (goal - this.introK) * Math.min(1, dt * 1.1)
     const k = this.introK
-    const h = finalView.h * (0.5 + 0.5 * k)
-    camera.zoom = finalView.h / h
-    camera.updateProjectionMatrix()
+    let h = finalView.h * (0.5 + 0.5 * k)
     const target = new THREE.Vector3().copy(finalView.target)
     target.y = THREE.MathUtils.lerp(this.frameBox.min.y + h * 0.85, finalView.target.y, k)
-    // First the camera rides along with the bus, then turns to the hotel
+    // First the camera rides along with the bus, close enough to see it
+    // drive (on a phone too), then pulls back and turns to the hotel
     const follow = this.bus?.followWeight(t) ?? 0
     if (follow > 0) {
       const ease = follow * follow * (3 - 2 * follow)
-      target.x = THREE.MathUtils.lerp(target.x, this.bus.bus.position.x + 1.5, ease)
-      target.y = THREE.MathUtils.lerp(target.y, this.frameBox.min.y + h * 0.6, ease)
+      const bus = this.bus.bus
+      const aspect = (this.stage.clientWidth || 1) / (this.stage.clientHeight || 1)
+      const near = Math.min(h, Math.max(4.5, (bus.userData.length * 1.5) / aspect))
+      h = THREE.MathUtils.lerp(h, near, ease)
+      target.x = THREE.MathUtils.lerp(target.x, bus.position.x + 1.5, ease)
+      target.y = THREE.MathUtils.lerp(target.y, bus.position.y + near * 0.35, ease)
     }
+    camera.zoom = finalView.h / h
+    camera.updateProjectionMatrix()
     controls.target.copy(target)
     const dir = VIEW_DIR.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -0.55 * (1 - k))
     camera.position.copy(target).addScaledVector(dir, 60)
