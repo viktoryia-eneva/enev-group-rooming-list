@@ -144,7 +144,7 @@ function StayRooming({ stayId, tripId, version, language, onStayChanged, onStayD
       {hotelOpened && (
         <div hidden={view !== 'hotel'}>
           <Suspense fallback={<p className="muted">{t.hotelBuilding}</p>}>
-            <HotelView data={data} names={names} t={t} run={run} />
+            <HotelView data={data} names={names} t={t} run={run} active={view === 'hotel'} />
           </Suspense>
         </div>
       )}

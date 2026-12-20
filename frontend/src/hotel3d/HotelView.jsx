@@ -8,7 +8,7 @@ import { colorFor, groupByBooking, moveGroup as move } from '../rooming'
    a room onto another room; a booking moves together. Tapping a chip and then
    a room does the same without dragging. Every move goes through the same API
    as the list. */
-export default function HotelView({ data, names, t, run }) {
+export default function HotelView({ data, names, t, run, active = true }) {
   const stageRef = useRef(null)
   const sceneRef = useRef(null)
   const latest = useRef({})
@@ -75,6 +75,13 @@ export default function HotelView({ data, names, t, run }) {
     })
     shownOnce.current = true
   }, [status, data, t])
+
+  // Every time the 3D view is opened again, the hotel is built again before your eyes
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current && status === 'ready') sceneRef.current?.replay()
+    wasActive.current = active
+  }, [active, status])
 
   /* Dragging: a chip follows the finger; the room under it lifts. */
   function startDrag(event, group) {
@@ -211,6 +218,7 @@ class HotelSceneLoader {
   }
 
   show(...args) { this.scene?.show(...args) }
+  replay() { this.scene?.replay() }
   dragOver(x, y) { return this.scene?.dragOver(x, y) ?? null }
   dragEnd() { this.scene?.dragEnd() }
   roomAt(x, y) { return this.scene?.roomAt(x, y) ?? null }

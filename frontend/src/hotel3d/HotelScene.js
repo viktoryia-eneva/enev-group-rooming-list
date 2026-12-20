@@ -177,7 +177,9 @@ export class HotelScene {
     this.loop = (now) => this.animate(now)
     this.visibility = new IntersectionObserver(([entry]) => {
       renderer.setAnimationLoop(entry.isIntersecting && !this.disposed ? this.loop : null)
-    })
+      // The building show waits until enough of the hotel is in view to enjoy it
+      this.onScreen = entry.intersectionRatio >= 0.35 || entry.intersectionRect.height > innerHeight * 0.5
+    }, { threshold: [0, 0.2, 0.35, 0.5, 1] })
     this.visibility.observe(stage)
   }
 
@@ -190,6 +192,7 @@ export class HotelScene {
      plates and lights change. hotelName: the glowing sign. */
   show(rooms, { hotelName, subtitle, animate, allHome = false }) {
     if (!this.templates || this.disposed) return
+    this.last = { rooms, hotelName, subtitle, allHome }
     // Everyone has a bed: the whole hotel glows a little warmer
     this.allHome = allHome && rooms.length > 0
     const key = rooms.map((r) => `${r.id}:${r.room_type}`).join(',') + `|${colsFor(rooms.length)}`
@@ -212,6 +215,13 @@ export class HotelScene {
       this.lobbyLabel.element.className = plate.className + ' show'
     }
     this.setSign(hotelName, subtitle)
+  }
+
+  /* Build the hotel again from the ground, with the whole show. */
+  replay() {
+    if (!this.last || this.disposed) return
+    this.layoutKey = ''
+    this.show(this.last.rooms, { ...this.last, animate: true })
   }
 
   setSign(title, subtitle) {
@@ -377,11 +387,9 @@ export class HotelScene {
     this.shadowDirty = true
     // Prepare the shaders without freezing the page, then start the show
     this.compiled = false
-    const started = performance.now()
+    this.pendingStart = animate                          // the clock starts once it is on screen
     this.renderer.compileAsync(this.scene, this.camera).catch(() => {}).then(() => {
-      if (this.disposed) return
-      this.buildStart += (performance.now() - started) / 1000
-      this.compiled = true
+      if (!this.disposed) this.compiled = true
     })
   }
 
@@ -478,6 +486,10 @@ export class HotelScene {
 
   animate(now) {
     if (this.disposed || !this.compiled) return
+    if (this.pendingStart) {
+      this.buildStart = now / 1000
+      if (this.onScreen) this.pendingStart = false
+    }
     const t = now / 1000 - this.buildStart
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000)
     this.lastFrame = now
