@@ -5,10 +5,19 @@
      just a fresher light).
    Plain three.js; HotelScene owns them and calls update() every frame. */
 import * as THREE from 'three'
+import { mergeByMaterial } from './merge.js'
 
 const NAVY = 0x1b2a47
 const GOLD = 0xd2ab67
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
+
+/* Still scenery is merged into one mesh per material before it is shown. */
+function bake(group, parent) {
+  const merged = mergeByMaterial(group)
+  group.traverse((o) => o.geometry?.dispose())
+  parent.add(merged)
+  return merged
+}
 const easeOut = (p) => 1 - (1 - p) ** 3
 
 /* A soft round dot, for every particle. */
@@ -261,8 +270,7 @@ function makeRoad(parent, { fromX, toX, z, groundY, door }) {
   // the forecourt: from the road up to the door
   const depth = z - 1.54 - door.curbZ
   if (depth > 0) flat(2.6, depth, paving, door.x, groundY + 0.005, door.curbZ + depth / 2)
-  parent.add(group)
-  return group
+  return bake(group, parent)
 }
 
 /* Around the street: lawns, trees, low bushes and flower beds, street lamps,
@@ -375,8 +383,7 @@ export function makeGrounds(parent, { season, hotelHalf, roadZ, groundY, door, k
     for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.06, 0.42, 0.36), navy, benchX + s * 0.55, groundY + 0.21, benchZ, { rotate: false })
   }
 
-  parent.add(group)
-  return group
+  return bake(group, parent)
 }
 
 /* The bus drives in and stops by the lobby; its door opens, the group steps

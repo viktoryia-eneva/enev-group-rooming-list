@@ -20,6 +20,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
 import { BusArrival, Fireworks, Weather, seasonBackground, seasonOf } from './extras.js'
+import { mergeByMaterial } from './merge.js'
 
 const ROOM_W = 5.42
 const ROOM_H = 2.34
@@ -55,6 +56,8 @@ function loadTemplates() {
           t.traverse((o) => { if (o.isLight) drop.push(o) })
           drop.forEach((o) => o.removeFromParent())
         }
+        // one mesh per material: a room draws in a few calls, not ~24
+        for (const name of Object.keys(templates)) templates[name] = mergeByMaterial(templates[name])
         return templates
       })
       .catch((error) => {
