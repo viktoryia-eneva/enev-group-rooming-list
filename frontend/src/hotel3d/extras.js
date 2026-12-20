@@ -265,17 +265,136 @@ function makeRoad(parent, { fromX, toX, z, groundY, door }) {
   return group
 }
 
+/* Around the street: lawns, trees, low bushes and flower beds, street lamps,
+   planters by the door and a bench, in the colours of the stay's season.
+   Kept low in front of the road so the bus and the walk stay in view. */
+const GREENS = {
+  lawn: { winter: 0xf1f3f6, autumn: 0xb9ab72, other: 0xa3bd7f },
+  leaves: { winter: [0x3d5a4a, 0x4a6a55], autumn: [0xc8642e, 0xd99a3a, 0xa8432c], other: [0x5f8a4a, 0x6f9a52, 0x4f7a42] },
+}
+
+export function makeGrounds(parent, { season, hotelHalf, roadZ, groundY, door, keepClear }) {
+  const group = new THREE.Group()
+  const pick = (table) => table[season] ?? table.other
+  const lawn = new THREE.MeshStandardMaterial({ color: pick(GREENS.lawn), roughness: 0.95 })
+  const leafMaterials = pick(GREENS.leaves).map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true }))
+  const snow = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true })
+  const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a33, roughness: 0.9 })
+  const navy = new THREE.MeshStandardMaterial({ color: NAVY, roughness: 0.45, metalness: 0.3 })
+  const gold = new THREE.MeshStandardMaterial({ color: GOLD, roughness: 0.3, metalness: 0.7 })
+  const glow = new THREE.MeshStandardMaterial({ color: 0xfff1d0, emissive: 0xffc070, emissiveIntensity: 1.6 })
+  const wood = new THREE.MeshStandardMaterial({ color: 0x9a6b43, roughness: 0.7 })
+  const flowerColors = season === 'winter' ? [] : (season === 'autumn' ? [0xd98a2b, 0xb0533f] : [0xf2d7a0, 0xe0634b, 0xf6f0e4, 0xc9a2d6])
+  const flowers = flowerColors.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }))
+
+  const trunkGeometry = new THREE.CylinderGeometry(0.09, 0.13, 0.9, 7)
+  const crownGeometry = new THREE.IcosahedronGeometry(0.75, 0)
+  const pineGeometry = new THREE.ConeGeometry(0.62, 1.5, 7)
+  const bushGeometry = new THREE.IcosahedronGeometry(0.32, 0)
+  const flowerGeometry = new THREE.SphereGeometry(0.07, 6, 5)
+  let n = 0
+  const put = (geometry, material, x, y, z, { scale = 1, shadow = true, rotate = true } = {}) => {
+    const m = new THREE.Mesh(geometry, material)
+    m.position.set(x, y, z)
+    m.scale.setScalar(scale)
+    if (rotate) m.rotation.y = (n++ * 1.7) % (Math.PI * 2)
+    m.castShadow = shadow
+    m.receiveShadow = true
+    group.add(m)
+    return m
+  }
+  const flat = (w, d, x, z, y = groundY + 0.002) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), lawn)
+    m.position.set(x, y, z)
+    m.receiveShadow = true
+    group.add(m)
+  }
+  const clear = (x) => keepClear.some(([a, b]) => x > a && x < b)
+
+  // lawns: between the hotel and the street, and a strip on the near side
+  const backFrom = door.curbZ
+  const backTo = roadZ - 1.54
+  flat(240, backTo - backFrom, 0, (backFrom + backTo) / 2)
+  flat(240, 4, 0, roadZ + 1.54 + 2)
+
+  // trees between the hotel and the street, and along its sides
+  const treeZ = (backFrom + backTo) / 2
+  const tree = (x, z, size) => {
+    put(trunkGeometry, bark, x, groundY + 0.45 * size, z, { scale: size })
+    if (season === 'winter') {
+      put(pineGeometry, leafMaterials[n % leafMaterials.length], x, groundY + 1.45 * size, z, { scale: size })
+      put(pineGeometry, snow, x, groundY + 1.85 * size, z, { scale: size * 0.55 })
+    } else {
+      put(crownGeometry, leafMaterials[n % leafMaterials.length], x, groundY + 1.35 * size, z, { scale: size })
+    }
+  }
+  for (let x = -hotelHalf - 16; x < hotelHalf + 16; x += 3.1) {
+    if (clear(x) || Math.abs(x - door.x) < 2.3) continue
+    tree(x, treeZ + ((n % 3) - 1) * 0.35, 0.9 + ((n * 7) % 5) * 0.08)
+  }
+  // a few bigger trees beside the hotel, behind the street
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 3; k++) tree(side * (hotelHalf + 2.2 + k * 2.6), door.curbZ - 1.5 - k * 0.9, 1.25)
+  }
+
+  // street lamps along the hotel side of the street
+  for (let x = -hotelHalf - 18; x < hotelHalf + 18; x += 5.2) {
+    if (clear(x)) continue
+    const z = roadZ - 1.85
+    put(new THREE.CylinderGeometry(0.045, 0.06, 2.1, 8), navy, x, groundY + 1.05, z, { rotate: false })
+    put(new THREE.BoxGeometry(0.35, 0.05, 0.05), navy, x, groundY + 2.1, z + 0.15, { rotate: false }).rotation.y = Math.PI / 2
+    put(new THREE.SphereGeometry(0.13, 12, 10), glow, x, groundY + 2.0, z + 0.3, { rotate: false, shadow: false })
+    put(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 10), gold, x, groundY + 2.12, z + 0.3, { rotate: false })
+  }
+
+  // low bushes and flower beds on the near side: nothing tall there
+  for (let x = -hotelHalf - 18; x < hotelHalf + 18; x += 2.4) {
+    const z = roadZ + 2.3 + ((n % 2) ? 0.5 : 0)
+    put(bushGeometry, leafMaterials[n % leafMaterials.length], x, groundY + 0.22, z, { scale: 0.8 + (n % 3) * 0.15 })
+    if (flowers.length) {
+      for (let f = 0; f < 5; f++) {
+        put(flowerGeometry, flowers[(n + f) % flowers.length], x + 0.9 + (f % 3) * 0.22, groundY + 0.08, z + (f > 2 ? 0.2 : -0.1), { shadow: false })
+      }
+    }
+  }
+
+  // planters by the door and a bench facing the street
+  for (const side of [-1, 1]) {
+    const x = door.x + side * 1.25
+    const z = door.z + 0.55
+    put(new THREE.BoxGeometry(0.5, 0.45, 0.5), navy, x, door.floorY + 0.225, z, { rotate: false })
+    put(new THREE.BoxGeometry(0.54, 0.04, 0.54), gold, x, door.floorY + 0.46, z, { rotate: false })
+    if (season === 'winter') put(pineGeometry, leafMaterials[0], x, door.floorY + 0.95, z, { scale: 0.5 })
+    else put(bushGeometry, leafMaterials[0], x, door.floorY + 0.68, z, { scale: 0.85 })
+  }
+  const benchX = door.x + 2.6
+  const benchZ = backTo - 0.6
+  if (!clear(benchX)) {
+    put(new THREE.BoxGeometry(1.3, 0.06, 0.4), wood, benchX, groundY + 0.42, benchZ, { rotate: false })
+    put(new THREE.BoxGeometry(1.3, 0.3, 0.05), wood, benchX, groundY + 0.62, benchZ - 0.2, { rotate: false })
+    for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.06, 0.42, 0.36), navy, benchX + s * 0.55, groundY + 0.21, benchZ, { rotate: false })
+  }
+
+  parent.add(group)
+  return group
+}
+
 /* The bus drives in and stops by the lobby; its door opens, the group steps
    out, walks round the front of the bus to the hotel, the hotel's doors slide
    open and they go in. */
 export class BusArrival {
   /* place: { stopX, groundY, z, fromX } for the bus; door: { x, z, floorY,
      curbZ } for the hotel's entrance (curbZ: the front edge of the base). */
-  constructor(parent, { stopX, groundY, z, fromX, animate, door, people = 6 }) {
+  constructor(parent, { stopX, groundY, z, fromX, animate, door, season, hotelHalf, people = 6 }) {
     // a street that runs past the whole hotel and out of view on both sides
     this.road = makeRoad(parent, { fromX: fromX - 60, toX: door.x + 80, z, groundY, door })
     this.bus = makeBus()
     this.bus.position.set(animate ? fromX : stopX, groundY, z)
+    // no trees where the group walks from the bus to the door
+    const busFront = stopX + this.bus.userData.length / 2
+    this.grounds = makeGrounds(parent, {
+      season, hotelHalf, roadZ: z, groundY, door, keepClear: [[busFront - 0.5, door.x + 1.2]],
+    })
     parent.add(this.bus)
     this.entrance = new Entrance(parent, { x: door.x, z: door.z, y: door.floorY })
     this.from = fromX
@@ -290,7 +409,6 @@ export class BusArrival {
 
     const colors = [0xb0533f, 0x4f7fa8, 0xc08a3e, 0x3f7d5c, 0x8a4f7d, 0x5c8f8f]
     const doorLocal = this.bus.userData.door
-    const busFront = stopX + this.bus.userData.length / 2
     for (let i = 0; i < people; i++) {
       const figure = traveller(colors[i % colors.length])
       figure.scale.setScalar(1.45)
@@ -371,7 +489,7 @@ export class BusArrival {
   }
 
   dispose() {
-    for (const root of [this.road, this.bus, this.entrance.group, ...this.walkers.map((w) => w.figure)]) {
+    for (const root of [this.road, this.grounds, this.bus, this.entrance.group, ...this.walkers.map((w) => w.figure)]) {
       root.traverse((o) => {
         if (!o.isMesh) return
         o.geometry.dispose()

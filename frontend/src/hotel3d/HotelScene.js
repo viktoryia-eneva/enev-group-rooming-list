@@ -417,7 +417,7 @@ export class HotelScene {
     const busX = lobbyX - 7.2
     const busZ = Math.max(6, baseBox.max.z + 4)
     this.bus = new BusArrival(this.hotel, {
-      stopX: busX, groundY: -0.27, z: busZ, fromX: busX - 22, animate,
+      stopX: busX, groundY: -0.27, z: busZ, fromX: busX - 22, animate, season: this.season, hotelHalf: (cols * ROOM_W) / 2,
       door: { x: lobbyX, z: lobbyBox.max.z + 0.02, floorY: Math.max(lobbyBox.min.y, baseBox.max.y), curbZ: baseBox.max.z },
     })
     this.top = top
