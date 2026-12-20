@@ -79,7 +79,7 @@ export const translations = {
 
     rooms: 'Стаи',
     autoAssign: 'Предложи разпределение',
-    autoAssignHint: 'Семействата остават заедно, екипът получава единични. Който пътува сам, дели TWIN или TPL само с човек от същия пол или взима свободна единична. Който вече има стая, не се мести. После оправяте на ръка, ако трябва.',
+    autoAssignHint: 'Семействата остават заедно, екипът получава единични. Който пътува сам, получава единична; ако единичните свършат, дели TWIN или TPL само с човек от същия пол. Който вече има стая, не се мести. После оправяте на ръка, ако трябва.',
     ofQuota: '{n} от {q}',
     addRoom: 'стая',
     noRoomsOfType: 'Още няма стаи от този вид.',
@@ -280,7 +280,7 @@ export const translations = {
 
     rooms: 'Rooms',
     autoAssign: 'Suggest rooming',
-    autoAssignHint: 'Families stay together, staff get singles. People travelling alone share a TWIN or TPL only with someone of the same gender, or take a free single. Nobody who already has a room is moved. Then fix by hand if needed.',
+    autoAssignHint: 'Families stay together, staff get singles. People travelling alone get a single; when singles run out, they share a TWIN or TPL only with someone of the same gender. Nobody who already has a room is moved. Then fix by hand if needed.',
     ofQuota: '{n} of {q}',
     addRoom: 'room',
     noRoomsOfType: 'No rooms of this type yet.',

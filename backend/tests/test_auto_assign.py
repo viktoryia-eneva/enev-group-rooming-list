@@ -84,6 +84,14 @@ def only_people_alone(management, genders):
         add_single(management, 300 + i, i, f"Човек {i}", gender)
 
 
+def test_people_alone_get_a_single_before_sharing(client, auth, management):
+    only_people_alone(management, ["f", "f", "f"])
+    stay = new_stay(client, auth, {"SGL": 1, "TWIN": 1})
+    result = suggest(client, auth, stay)
+    assert rooms_by_people(result) == [("SGL", (20,)), ("TWIN", (21, 22))]   # singles first, then share
+    assert result["waiting"] == []
+
+
 def test_people_alone_take_free_singles_when_there_is_no_twin(client, auth, management):
     only_people_alone(management, ["f", "f", None])
     stay = new_stay(client, auth, {"SGL": 3})

@@ -510,9 +510,11 @@ def plan_rooming(connection, stay: dict, trip: dict) -> dict:
                                     never with a stranger)
       booking of 2               -> DBL (else TWIN, TPL)
       booking of 4+              -> a TPL if the number is odd, the rest in pairs
-      people travelling alone    -> two of the same gender share a TWIN; then
-                                    a free SGL; then three (or two) of the
-                                    same gender share a TPL; the rest wait
+      people travelling alone    -> a free SGL (a person alone normally
+                                    has a single); when the singles run out,
+                                    two of the same gender share a TWIN, then
+                                    three (or two) of the same gender a TPL;
+                                    the rest wait
     """
     stay_id = stay["id"]
     quota = quota_of(connection, stay_id)
@@ -600,10 +602,10 @@ def plan_rooming(connection, stay: dict, trip: dict) -> dict:
                     same.remove(p)
                     alone.remove(p)
 
-    share(2, "TWIN")
-    for p in list(alone):                      # a free single, if the hotel gave one
+    for p in list(alone):                      # a person alone normally has a single
         if put([person(p)], "SGL"):
             alone.remove(p)
+    share(2, "TWIN")
     share(3, "TPL")
     waiting.extend({**person(p), "reason": "alone"} for p in alone)
 
