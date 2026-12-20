@@ -236,6 +236,34 @@ function traveller(color) {
 }
 
 const WALK_SPEED = 1.8
+const DRIVE_FROM = 0.3                                   // the drive to the hotel, in seconds of the show
+const DRIVE_TIME = 4.6
+const ARRIVED = DRIVE_FROM + DRIVE_TIME
+
+/* The road the bus comes on: asphalt with a dashed line, and a paved
+   forecourt from it to the hotel's door. */
+function makeRoad(parent, { fromX, toX, z, groundY, door }) {
+  const group = new THREE.Group()
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x4a4e57, roughness: 0.9 })
+  const line = new THREE.MeshStandardMaterial({ color: 0xf3ecdc, roughness: 0.6 })
+  const kerb = new THREE.MeshStandardMaterial({ color: 0xd9cfbf, roughness: 0.8 })
+  const paving = new THREE.MeshStandardMaterial({ color: 0xe7dcc8, roughness: 0.85 })
+  const flat = (w, d, m, x, y, zz) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m)
+    mesh.position.set(x, y, zz)
+    mesh.receiveShadow = true
+    group.add(mesh)
+  }
+  const length = toX - fromX
+  flat(length, 2.8, asphalt, (fromX + toX) / 2, groundY + 0.004, z)
+  for (const side of [-1, 1]) flat(length, 0.14, kerb, (fromX + toX) / 2, groundY + 0.006, z + side * 1.47)
+  for (let x = fromX + 0.6; x < toX - 0.8; x += 1.6) flat(0.8, 0.07, line, x + 0.4, groundY + 0.007, z)
+  // the forecourt: from the road up to the door
+  const depth = z - 1.54 - door.curbZ
+  if (depth > 0) flat(2.6, depth, paving, door.x, groundY + 0.005, door.curbZ + depth / 2)
+  parent.add(group)
+  return group
+}
 
 /* The bus drives in and stops by the lobby; its door opens, the group steps
    out, walks round the front of the bus to the hotel, the hotel's doors slide
@@ -244,12 +272,14 @@ export class BusArrival {
   /* place: { stopX, groundY, z, fromX } for the bus; door: { x, z, floorY,
      curbZ } for the hotel's entrance (curbZ: the front edge of the base). */
   constructor(parent, { stopX, groundY, z, fromX, animate, door, people = 6 }) {
+    this.road = makeRoad(parent, { fromX: fromX - 6, toX: door.x + 3, z, groundY, door })
     this.bus = makeBus()
     this.bus.position.set(animate ? fromX : stopX, groundY, z)
     parent.add(this.bus)
     this.entrance = new Entrance(parent, { x: door.x, z: door.z, y: door.floorY })
     this.from = fromX
     this.stopX = stopX
+    this.groundY = groundY
     this.animate = animate
     this.walkers = []
     this.lastT = 0
@@ -278,9 +308,15 @@ export class BusArrival {
       const lengths = path.slice(1).map((p, k) => p.distanceTo(path[k]))
       const total = lengths.reduce((a, b) => a + b, 0)
       const atDoor = lengths.slice(0, 5).reduce((a, b) => a + b, 0)
-      this.walkers.push({ figure, path, lengths, total, atDoor, start: 3.4 + i * 0.6 })
+      this.walkers.push({ figure, path, lengths, total, atDoor, start: ARRIVED + 0.7 + i * 0.6 })
     }
     this.end = this.walkers.at(-1).start + this.walkers.at(-1).total / WALK_SPEED + 1.2
+  }
+
+  /* How much the camera should follow the bus now (1 = only the bus). */
+  followWeight(t) {
+    if (!this.animate) return 0
+    return 1 - clamp01((t - ARRIVED + 0.4) / 1.6)
   }
 
   setBusDoor(k) {
@@ -295,10 +331,16 @@ export class BusArrival {
     if (!this.animate) return false
     const dt = Math.min(0.1, Math.max(0, t - this.lastT))
     this.lastT = t
-    const drive = clamp01((t - 0.2) / 2.6)
-    const x = THREE.MathUtils.lerp(this.from, this.stopX, easeOut(drive))
+    // smooth start, cruise, and a gentle stop by the hotel
+    const drive = clamp01((t - DRIVE_FROM) / DRIVE_TIME)
+    const eased = drive < 0.5 ? 2 * drive * drive : 1 - (-2 * drive + 2) ** 2 / 2
+    const x = THREE.MathUtils.lerp(this.from, this.stopX, eased)
     const moved = x - this.bus.position.x
     this.bus.position.x = x
+    // a light sway on the road, settling when it stops
+    const sway = drive > 0 && drive < 1 ? Math.sin(t * 9) * 0.012 : 0
+    this.bus.rotation.x = sway
+    this.bus.position.y = this.groundY + Math.abs(sway) * 2
     for (const w of this.bus.userData.wheels) w.rotation.z -= moved / (0.29 * 1.3)
 
     let hotelOpen = false
@@ -321,14 +363,14 @@ export class BusArrival {
     }
 
     const lastOut = (this.walkers.at(-1)?.start ?? 0) + 0.8
-    const busTarget = t > 2.9 && t < lastOut ? 1 : 0
+    const busTarget = t > ARRIVED + 0.2 && t < lastOut ? 1 : 0
     this.setBusDoor(this.busDoor + (busTarget - this.busDoor) * Math.min(1, dt * 5))
     this.entrance.set(this.entrance.k + ((hotelOpen ? 1 : 0) - this.entrance.k) * Math.min(1, dt * 5))
     return t < this.end
   }
 
   dispose() {
-    for (const root of [this.bus, this.entrance.group, ...this.walkers.map((w) => w.figure)]) {
+    for (const root of [this.road, this.bus, this.entrance.group, ...this.walkers.map((w) => w.figure)]) {
       root.traverse((o) => {
         if (!o.isMesh) return
         o.geometry.dispose()

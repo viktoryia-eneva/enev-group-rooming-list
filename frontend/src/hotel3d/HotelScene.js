@@ -417,7 +417,7 @@ export class HotelScene {
     const busX = lobbyX - 7.2
     const busZ = Math.max(6, baseBox.max.z + 4)
     this.bus = new BusArrival(this.hotel, {
-      stopX: busX, groundY: -0.27, z: busZ, fromX: -(cols * ROOM_W) / 2 - 18, animate,
+      stopX: busX, groundY: -0.27, z: busZ, fromX: busX - 22, animate,
       door: { x: lobbyX, z: lobbyBox.max.z + 0.02, floorY: Math.max(lobbyBox.min.y, baseBox.max.y), curbZ: baseBox.max.z },
     })
     this.top = top
@@ -532,10 +532,17 @@ export class HotelScene {
     camera.updateProjectionMatrix()
     const target = new THREE.Vector3().copy(finalView.target)
     target.y = THREE.MathUtils.lerp(this.frameBox.min.y + h * 0.85, finalView.target.y, k)
+    // First the camera rides along with the bus, then turns to the hotel
+    const follow = this.bus?.followWeight(t) ?? 0
+    if (follow > 0) {
+      const ease = follow * follow * (3 - 2 * follow)
+      target.x = THREE.MathUtils.lerp(target.x, this.bus.bus.position.x + 1.5, ease)
+      target.y = THREE.MathUtils.lerp(target.y, this.frameBox.min.y + h * 0.6, ease)
+    }
     controls.target.copy(target)
     const dir = VIEW_DIR.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -0.55 * (1 - k))
     camera.position.copy(target).addScaledVector(dir, 60)
-    if (allLanded && k > 0.995) this.intro = false
+    if (allLanded && k > 0.995 && follow === 0) this.intro = false     // a small hotel waits for the bus
   }
 
   animate(now) {
