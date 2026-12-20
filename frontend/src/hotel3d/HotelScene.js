@@ -42,6 +42,27 @@ const FLICKER = [0.7, 0.05, 0.9, 0.15, 0.55, 1]
 const LAMP = new THREE.Color(0xffa860)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 
+/* Quality steps for slower graphics cards: pixels per screen pixel, the
+   glow around lamps, and whether shadows follow things while they move.
+   The hotel measures its own speed and steps down until it is smooth; the
+   step is remembered on this computer, so the next visit starts there. */
+const QUALITY = [
+  { ratio: 2, bloom: true, movingShadows: true },
+  { ratio: 1.25, bloom: true, movingShadows: true },
+  { ratio: 1, bloom: false, movingShadows: true },
+  { ratio: 0.8, bloom: false, movingShadows: false },
+]
+const QUALITY_KEY = 'enev-hotel3d-quality'
+const SLOW_FRAME_MS = 26                                  // below ~38 frames a second
+function savedQuality() {
+  try {
+    const n = Number(localStorage.getItem(QUALITY_KEY))
+    return Number.isInteger(n) && n > 0 && n < QUALITY.length ? n : 0
+  } catch {
+    return 0
+  }
+}
+
 /* The models are big: load them once for the whole app. */
 let templatesPromise = null
 function loadTemplates() {
@@ -107,7 +128,10 @@ export class HotelScene {
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     // Phones: fewer pixels and smaller shadows, so the hotel stays smooth and cool
     const light = isPhone()
-    renderer.setPixelRatio(Math.min(devicePixelRatio, light ? 1.5 : 2))
+    this.maxRatio = light ? 1.5 : 2
+    this.quality = savedQuality()
+    this.frameTimes = []
+    renderer.setPixelRatio(Math.min(devicePixelRatio, this.maxRatio, QUALITY[this.quality].ratio))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.NeutralToneMapping
     renderer.shadowMap.enabled = true
@@ -169,7 +193,9 @@ export class HotelScene {
     const composer = new EffectComposer(renderer)
     // No ambient occlusion: it drew the whole hotel a second time every frame
     composer.addPass(new RenderPass(scene, this.camera))
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(stage.clientWidth || 1, stage.clientHeight || 1), 0.18, 0.45, 0.97))
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(stage.clientWidth || 1, stage.clientHeight || 1), 0.18, 0.45, 0.97)
+    this.bloom.enabled = QUALITY[this.quality].bloom
+    composer.addPass(this.bloom)
     composer.addPass(new OutputPass())
     this.composer = composer
 
@@ -555,6 +581,7 @@ export class HotelScene {
       if (this.onScreen) this.pendingStart = false
     }
     const t = now / 1000 - this.buildStart
+    if (this.lastFrame && t > 0.5) this.watchSpeed(now - this.lastFrame)
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000)
     this.lastFrame = now
     let allLanded = true
@@ -590,10 +617,13 @@ export class HotelScene {
     // Redrawing the whole hotel's shadows is the heaviest work of a frame:
     // while things move, every third frame is enough for the eye.
     this.shadowFrame = ((this.shadowFrame ?? 0) + 1) % 3
-    if (this.shadowDirty || ((!allLanded || busMoving) && this.shadowFrame === 0)) {
+    const moving = !allLanded || busMoving
+    const followMoves = QUALITY[this.quality].movingShadows
+    if (this.shadowDirty || (moving && followMoves && this.shadowFrame === 0) || (!moving && this.wasMoving)) {
       this.renderer.shadowMap.needsUpdate = true
       this.shadowDirty = false
     }
+    this.wasMoving = moving
     this.composer.render()
     this.labels.render(this.scene, this.camera)
   }
@@ -641,6 +671,25 @@ export class HotelScene {
       r.target = false
       r.label?.element.classList.remove('drop-target')
     }
+  }
+
+  /* Too many slow frames in a row: one quality step down. Only while the
+     page is in front (a hidden tab's frames say nothing). */
+  watchSpeed(ms) {
+    if (document.hidden || ms > 1000 || this.quality >= QUALITY.length - 1) return
+    this.frameTimes.push(ms)
+    if (this.frameTimes.length < 45) return
+    const sorted = this.frameTimes.sort((a, b) => a - b)
+    const median = sorted[sorted.length >> 1]
+    this.frameTimes = []
+    if (median < SLOW_FRAME_MS) return
+    this.quality += 1
+    try { localStorage.setItem(QUALITY_KEY, String(this.quality)) } catch { /* private mode */ }
+    const q = QUALITY[this.quality]
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.maxRatio, q.ratio))
+    this.bloom.enabled = q.bloom
+    this.resize()
+    this.shadowDirty = true
   }
 
   resize() {
