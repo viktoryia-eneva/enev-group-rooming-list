@@ -272,7 +272,8 @@ export class BusArrival {
   /* place: { stopX, groundY, z, fromX } for the bus; door: { x, z, floorY,
      curbZ } for the hotel's entrance (curbZ: the front edge of the base). */
   constructor(parent, { stopX, groundY, z, fromX, animate, door, people = 6 }) {
-    this.road = makeRoad(parent, { fromX: fromX - 6, toX: door.x + 3, z, groundY, door })
+    // a street that runs past the whole hotel and out of view on both sides
+    this.road = makeRoad(parent, { fromX: fromX - 60, toX: door.x + 80, z, groundY, door })
     this.bus = makeBus()
     this.bus.position.set(animate ? fromX : stopX, groundY, z)
     parent.add(this.bus)
