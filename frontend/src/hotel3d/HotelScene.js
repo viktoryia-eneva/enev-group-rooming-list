@@ -413,14 +413,17 @@ export class HotelScene {
     const lobbyBox = new THREE.Box3().setFromObject(this.templates.LOBBY)
     base.updateMatrixWorld(true)
     const baseBox = new THREE.Box3().setFromObject(base)
+    // parked well away from the door, so the walk to it is easy to follow
+    const busX = lobbyX - 7.2
+    const busZ = Math.max(6, baseBox.max.z + 4)
     this.bus = new BusArrival(this.hotel, {
-      stopX: lobbyX - 4.9, groundY: -0.27, z: Math.max(4.1, baseBox.max.z + 1.9), fromX: -(cols * ROOM_W) / 2 - 18, animate,
+      stopX: busX, groundY: -0.27, z: busZ, fromX: -(cols * ROOM_W) / 2 - 18, animate,
       door: { x: lobbyX, z: lobbyBox.max.z + 0.02, floorY: Math.max(lobbyBox.min.y, baseBox.max.y), curbZ: baseBox.max.z },
     })
     this.top = top
     this.cols = cols
 
-    this.frameBox.set(new THREE.Vector3(-(cols * ROOM_W) / 2 - 0.6, -1.9, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 5.2, 4.8))
+    this.frameBox.set(new THREE.Vector3(Math.min(-(cols * ROOM_W) / 2 - 0.6, busX - 3.6), -2.9, -2), new THREE.Vector3((cols * ROOM_W) / 2, top + 5.2, 4.8))
 
     // The season of the stay: its sky colour and what falls from it
     this.scene.background.set(seasonBackground(this.season) ?? STUDIO)
