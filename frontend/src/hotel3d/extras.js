@@ -244,9 +244,9 @@ function traveller(color) {
   return g
 }
 
-const WALK_SPEED = 1.8
+const WALK_SPEED = 1.3
 const DRIVE_FROM = 0.3                                   // the drive to the hotel, in seconds of the show
-const DRIVE_TIME = 4.6
+const DRIVE_TIME = 7.5
 const ARRIVED = DRIVE_FROM + DRIVE_TIME
 
 /* The road the bus comes on: asphalt with a dashed line, and a paved
@@ -434,7 +434,7 @@ export class BusArrival {
       const lengths = path.slice(1).map((p, k) => p.distanceTo(path[k]))
       const total = lengths.reduce((a, b) => a + b, 0)
       const atDoor = lengths.slice(0, 5).reduce((a, b) => a + b, 0)
-      this.walkers.push({ figure, path, lengths, total, atDoor, start: ARRIVED + 0.7 + i * 0.6 })
+      this.walkers.push({ figure, path, lengths, total, atDoor, start: ARRIVED + 0.9 + i * 0.85 })
     }
     this.end = this.walkers.at(-1).start + this.walkers.at(-1).total / WALK_SPEED + 1.2
   }
@@ -442,7 +442,7 @@ export class BusArrival {
   /* How much the camera should follow the bus now (1 = only the bus). */
   followWeight(t) {
     if (!this.animate) return 0
-    return 1 - clamp01((t - ARRIVED + 0.4) / 1.6)
+    return 1 - clamp01((t - ARRIVED + 0.4) / 2.8)
   }
 
   setBusDoor(k) {

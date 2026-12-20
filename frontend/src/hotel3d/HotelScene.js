@@ -349,7 +349,7 @@ export class HotelScene {
       return room
     })
     const roomStart = 0.3 + ground.length * 0.38 + 0.2
-    const step = Math.min(0.28, 9 / Math.max(rooms.length, 1))   // a big hotel still builds in ~10 s
+    const step = Math.min(0.4, 13 / Math.max(rooms.length, 1))   // a big hotel still builds in ~14 s
 
     const roomsBuilt = rooms.map((data, i) => {
       const f = Math.floor(i / cols)
@@ -528,7 +528,7 @@ export class HotelScene {
       if (t - r.start >= DROP) landedTop = Math.max(landedTop, r.to.y)
     }
     const goal = allLanded ? 1 : (top ? landedTop / top : 1) * 0.9
-    this.introK += (goal - this.introK) * Math.min(1, dt * 1.8)
+    this.introK += (goal - this.introK) * Math.min(1, dt * 1.1)
     const k = this.introK
     const h = finalView.h * (0.5 + 0.5 * k)
     camera.zoom = finalView.h / h
@@ -573,7 +573,7 @@ export class HotelScene {
       }
     }
     if (allLanded && allLit) this.signEl?.classList.add('show')
-    if (this.bus?.update(t)) this.shadowDirty = true
+    const busMoving = this.bus?.update(t)
     const lively = this.motion && !this.reduceMotion
     if (lively) this.weather?.update(dt, now)
     // Everyone has a bed and the hotel stands: fireworks over the roof, once
@@ -587,7 +587,10 @@ export class HotelScene {
     this.controls.autoRotate = !this.intro && allLanded && lively && now - this.lastTouch > 4000 && !this.dragging
     this.controls.autoRotateSpeed = 0.5 * Math.sin(now / 6000)
     this.controls.update()
-    if (!allLanded || this.shadowDirty) {
+    // Redrawing the whole hotel's shadows is the heaviest work of a frame:
+    // while things move, every third frame is enough for the eye.
+    this.shadowFrame = ((this.shadowFrame ?? 0) + 1) % 3
+    if (this.shadowDirty || ((!allLanded || busMoving) && this.shadowFrame === 0)) {
       this.renderer.shadowMap.needsUpdate = true
       this.shadowDirty = false
     }
