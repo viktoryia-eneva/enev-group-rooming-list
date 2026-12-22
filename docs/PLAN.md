@@ -95,14 +95,14 @@ The three lists come from one table built on the server (`backend/exports.py`): 
 
 ## Step 5 – The 3D hotel view ✅ built (first version)
 
-A "List / 3D hotel" switch on the hotel's page (`frontend/src/hotel3d/`). The building is made from the stay's rooms with the Blender modules (`frontend/public/models/`, three.js 0.187 loaded only when the view opens). People move by dragging a chip from the lobby or a room onto a room, or by tapping the chip and then the room; a booking moves together; dragging onto the lobby takes them out. "Suggest rooming" is there too. Every move uses the list's API. Checked in the browser on made-up data. The models are compressed (meshopt + WebP, 10 MB → 1.9 MB, material names kept: the scene finds lamps and walls by them). Still open: lighter lighting for phones if they turn out slow, and the owner doing one real trip fully in this view.
+A "List / 3D hotel" switch on the hotel's page (`frontend/src/hotel3d/`). The building is made from the stay's rooms with the Blender modules (`frontend/public/models/`, three.js 0.187 loaded only when the view opens). People move by dragging a chip from the lobby or a room onto a room, or by tapping the chip and then the room; a booking moves together unless the office splits it ("Split them one by one", remembered per computer in localStorage, booking numbers only); dragging onto the lobby takes them out. "Suggest rooming" is there too. Every move uses the list's API. Checked in the browser on made-up data. The models are compressed (meshopt + WebP, 10 MB → 1.9 MB, material names kept: the scene finds lamps and walls by them). Still open: lighter lighting for phones if they turn out slow, and the owner doing one real trip fully in this view.
 
 Agreed look: `design/hotel-3d.html` (run `node design/serve.mjs`). Real 3D with Three.js; the room modules come from the owner's Blender file `design/blender/ENE-Vallery-Hotel.blend`, exported by `design/blender/export_rooms.py` to `design/models/*.glb` (SGL and TPL are derived from DBL and TWIN).
 
 - The hotel is built from the stay's rooms: rooms drop in one by one onto the gold-lit base (the Blender animation), 1–3 rooms per floor, as many floors as needed; lights go on in occupied rooms, empty rooms stay dark; the hotel's name glows above.
 - Small name plates on each room; full names on hover; the lobby (people still waiting) lives in the side panel.
 - Before release: compress the models (meshopt/Draco) and consider baked lighting for phones.
-- Drag and drop with pointer events, so it works with a mouse and on a touch screen. A whole booking moves together.
+- Drag and drop with pointer events, so it works with a mouse and on a touch screen. A whole booking moves together unless it is split.
 - Room colours: green full, yellow a free bed, red a problem, dark unused.
 - Lights on with "Everyone is home" when all are placed.
 - Every action goes through the same API as the list, so both views always match.

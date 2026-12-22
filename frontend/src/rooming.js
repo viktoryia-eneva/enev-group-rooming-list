@@ -1,14 +1,43 @@
 /* How people move between rooms, the same in the list and in the 3D hotel.
    A "group" is the people of one booking in the same place (a room, or no
-   room yet); staff are a group of one. Every move goes through the API. */
+   room yet); staff are a group of one. A booking the office has split (a
+   big family over several rooms) moves person by person. Every move goes
+   through the API. */
 import { api } from './api'
 
-export function groupByBooking(people, from = null) {
+/* Split bookings are remembered on this computer (only booking numbers),
+   so the list and the 3D hotel show them the same. */
+const SPLIT_KEY = 'enev-split-bookings'
+export function loadSplit() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(SPLIT_KEY) || '[]'))
+  } catch {
+    return new Set()
+  }
+}
+export function toggleSplit(split, bookingId) {
+  const next = new Set(split)
+  if (next.has(bookingId)) next.delete(bookingId)
+  else next.add(bookingId)
+  try { localStorage.setItem(SPLIT_KEY, JSON.stringify([...next])) } catch { /* private mode */ }
+  return next
+}
+/* The booking a group can be split from or joined back into, if any. */
+export const splitTarget = (group, split) => {
+  const p = group?.people[0]
+  if (!p || p.kind === 'staff') return null
+  if (group.people.length > 1) return { bookingId: p.booking_id, join: false }
+  return split.has(p.booking_id) ? { bookingId: p.booking_id, join: true } : null
+}
+
+export function groupByBooking(people, from = null, split = new Set()) {
   const groups = []
   for (const person of people) {
     const key = person.kind === 'staff'
       ? `staff-${person.staff_id}`
-      : `b${person.booking_id}-${from ?? 'lobby'}`
+      : split.has(person.booking_id)
+        ? `p${person.passenger_id}-${from ?? 'lobby'}`
+        : `b${person.booking_id}-${from ?? 'lobby'}`
     const group = groups.find((g) => g.key === key)
     if (group) group.people.push(person)
     else groups.push({ key, from, people: [person] })

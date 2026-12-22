@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ROOM_TYPES, formatRange, roomNames } from '../format'
 import { SleepingCat } from '../SleepingCat'
-import { colorFor, groupByBooking, moveGroup as move } from '../rooming'
+import { colorFor, groupByBooking, loadSplit, moveGroup as move, splitTarget, toggleSplit } from '../rooming'
 import { seasonOf } from './season.js'
 
 /* The 3D hotel of one stay: the same rooming as the list, shown as a building.
@@ -19,13 +19,15 @@ export default function HotelView({ data, names, t, run, active = true }) {
   const [drag, setDrag] = useState(null)                  // { group, x, y, over }
   const shownOnce = useRef(false)
   const [motion, setMotion] = useState(true)              // weather, turning and fireworks
+  const [split, setSplit] = useState(loadSplit)            // bookings that move person by person
 
   const { rooms, unassigned } = data
   const justDragged = useRef(false)
   const selected = rooms.find((r) => r.id === roomId) ?? null
 
   /* Who moves together: the people of one booking in the same place. */
-  const lobbyGroups = groupByBooking(unassigned)
+  const lobbyGroups = groupByBooking(unassigned, null, split)
+  const splitting = splitTarget(picked, split)
 
   async function moveGroup(group, toRoomId) {
     setPicked(null)
@@ -146,7 +148,16 @@ export default function HotelView({ data, names, t, run, active = true }) {
             {motion ? t.motionPause : t.motionPlay}
           </button>
         )}
-        {picked && <p className="hotel-hint">{t.hotelPickRoom.replace('{name}', picked.people.map((p) => p.name).join(', '))}</p>}
+        {picked && (
+          <p className="hotel-hint">
+            {t.hotelPickRoom.replace('{name}', picked.people.map((p) => p.name).join(', '))}
+            {splitting && (
+              <button type="button" className="link-btn" onClick={() => { setSplit((s) => toggleSplit(s, splitting.bookingId)); setPicked(null) }}>
+                {splitting.join ? t.joinBooking : t.splitBooking}
+              </button>
+            )}
+          </p>
+        )}
       </div>
 
       <aside className="hotel-panel" aria-label={t.hotelPanel}>
@@ -168,7 +179,7 @@ export default function HotelView({ data, names, t, run, active = true }) {
               ? <p className="muted small">{t.emptyRoom}</p>
               : (
                 <ul className="chips">
-                  {groupByBooking(selected.guests, selected.id).map((g) => (
+                  {groupByBooking(selected.guests, selected.id, split).map((g) => (
                     <li key={g.key}>
                       <PersonChip {...chipProps(g)} />
                       <button

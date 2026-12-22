@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { useFeedback } from '../feedbackContext'
 import { CAPACITY, ROOM_TYPES, errorText, roomNames } from '../format'
-import { colorFor, groupByBooking, groupLabel, moveGroup, swapPeople } from '../rooming'
+import { colorFor, groupByBooking, groupLabel, loadSplit, moveGroup, splitTarget, swapPeople, toggleSplit } from '../rooming'
 import { translations } from '../translations'
 import { SleepingCat } from '../SleepingCat'
 import { GuideLinkCard } from './GuideLink'
@@ -255,9 +255,11 @@ function Problems({ data, names, t }) {
    booking moves together), then a room; tap someone in another room to swap. */
 function RoomsBoard({ data, names, t, run, onRoom, onNote }) {
   const [picked, setPicked] = useState(null)
+  const [split, setSplit] = useState(loadSplit)
   const { rooms, unassigned } = data
   const ordered = ROOM_TYPES.flatMap((type) => rooms.filter((r) => r.room_type === type))
-  const waiting = groupByBooking(unassigned)
+  const waiting = groupByBooking(unassigned, null, split)
+  const splitting = splitTarget(picked, split)
   const ctx = { run, t, rooms }
 
   if (rooms.length === 0) return <p className="notice">{t.setQuotaFirst}</p>
@@ -315,7 +317,7 @@ function RoomsBoard({ data, names, t, run, onRoom, onNote }) {
                 aria-label={`${names[room.id]} – ${t.roomDetails}`}>
                 {names[room.id]}
               </button>
-              <div className="chips">{groupByBooking(room.guests, room.id).map(chip)}</div>
+              <div className="chips">{groupByBooking(room.guests, room.id, split).map(chip)}</div>
               {free > 0 && <span className="free muted">{t.freeBeds.replace('{n}', free)}</span>}
             </li>
           )
@@ -329,6 +331,11 @@ function RoomsBoard({ data, names, t, run, onRoom, onNote }) {
           <div className="pick-actions">
             {picked.from !== null && (
               <button type="button" className="btn" onClick={() => toRoom(null)}>{t.takeOutHere}</button>
+            )}
+            {splitting && (
+              <button type="button" className="btn ghost" onClick={() => { setSplit((s) => toggleSplit(s, splitting.bookingId)); setPicked(null) }}>
+                {splitting.join ? t.joinBooking : t.splitBooking}
+              </button>
             )}
             {picked.people.filter((p) => p.kind === 'passenger' && !p.left_trip).map((p) => (
               <button key={p.passenger_id} type="button" className="link-btn" onClick={() => { setPicked(null); onNote(p) }}>
